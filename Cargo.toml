@@ -1,0 +1,47 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/phun3d-core",
+    "crates/phun3d-render",
+    "crates/phun3d-app",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+license = "MIT"
+repository = "https://github.com/phun3d/phun3d"
+description = "Phun3D — an open-source 3D multiphysics sandbox in Rust"
+
+# Pinned to the coherent, tested set used by the workspace.
+[workspace.dependencies]
+phun3d-core = { path = "crates/phun3d-core", version = "0.1.0" }
+phun3d-render = { path = "crates/phun3d-render", version = "0.1.0" }
+
+# Physics / math (f64 everywhere in the core)
+nalgebra = { version = "0.33.2", features = ["serde-serialize"] }
+parry3d-f64 = "0.20"
+serde = { version = "1.0.219", features = ["derive"] }
+serde_json = "1.0.140"
+
+# Rendering / windowing / UI
+wgpu = "=27.0.1"
+winit = "=0.30.13"
+egui = "=0.33.3"
+egui-winit = { version = "=0.33.3", default-features = false, features = ["clipboard", "links"] }
+egui-wgpu = "=0.33.3"
+egui_plot = "=0.34.1"
+bytemuck = { version = "1.21", features = ["derive"] }
+pollster = "0.4"
+web-time = "1.1"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

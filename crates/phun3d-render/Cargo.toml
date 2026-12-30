@@ -1,0 +1,13 @@
+[package]
+name = "phun3d-render"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Stylized cartoony wgpu renderer for Phun3D (cel shading, outlines, lines and instanced particles)."
+
+[dependencies]
+phun3d-core = { workspace = true }
+wgpu = { workspace = true }
+bytemuck = { workspace = true }
+nalgebra = { workspace = true }

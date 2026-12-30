@@ -1,0 +1,4 @@
+/target
+**/target
+*.phun3d
+scenes/

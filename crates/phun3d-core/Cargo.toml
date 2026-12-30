@@ -1,0 +1,13 @@
+[package]
+name = "phun3d-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Deterministic f64 multiphysics core for Phun3D: variational integrator, parry collisions, constraints, fluids, optics and telemetry."
+
+[dependencies]
+nalgebra = { workspace = true }
+parry3d-f64 = "0.20"
+serde = { workspace = true }
+serde_json = { workspace = true }

@@ -1,0 +1,29 @@
+[package]
+name = "phun3d-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Phun3D desktop/web application: winit windowing, egui docks, tools and telemetry graphs."
+
+[[bin]]
+name = "phun3d"
+path = "src/main.rs"
+
+[dependencies]
+phun3d-core = { workspace = true }
+phun3d-render = { workspace = true }
+wgpu = { workspace = true }
+winit = { workspace = true }
+egui = { workspace = true }
+egui-winit = { workspace = true }
+egui-wgpu = { workspace = true }
+egui_plot = { workspace = true }
+bytemuck = { workspace = true }
+pollster = { workspace = true }
+web-time = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# Native-only dependencies would go here.
