@@ -1,14 +1,17 @@
+<div align="center">
+
 # Phun3D
 
-**An open-source 3D multiphysics sandbox in Rust** — the playful, tactile
-toy-box spirit of *Algodoo / Phun*, expanded into a boundless 3D space, backed
-by deterministic double-precision (`f64`) variational mechanics and clean
-scientific visualisation.
+<!-- ADD YOUR OWN INFO -->
+Phun3D is an **open-source multiphysics sandbox** written in Rust + WGPU. Inspired by Algodoo and Phun, we add a **third dimension** to introduce all of the three together: Length, Breadth and Height.
+This sandbox takes place in a **3D spatial canvas** (or a "baseplate"). Like Phun, you can tweak physics "**for fun**".
 
-![status](https://img.shields.io/badge/status-MVP-ff8844)
-![rust](https://img.shields.io/badge/rust-1.88%2B-orange)
-![physics](https://img.shields.io/badge/physics-f64%20SI-blue)
-![graphics](https://img.shields.io/badge/graphics-wgpu%2027%20%2B%20egui%200.33-7c5cff)
+> [!NOTE]
+> This is currently in **ALPHA**. The following screenshot will prove how the engine will look if seen, but not how the engine delivers in the correct way. There is no binary available **YET**, but you can try cloning this repository and running `run.sh` to check it out.
+
+<img src="media/alpha-ss.png" width="800" alt="Alpha Screenshot of Phun3D. Many cases need to be applied." />
+
+</div>
 
 ---
 
@@ -41,126 +44,6 @@ The physics core is headless and fully unit/integration tested.
 
 ---
 
-## 🏗️ Architecture
-
-A clean Cargo workspace keeps simulation, rendering and UI decoupled:
-
-```
-phun3d/
-├─ Cargo.toml                 # workspace + pinned dependency set
-└─ crates/
-   ├─ phun3d-core/            # f64 physics, no rendering/UI
-   │  ├─ math.rs              # nalgebra aliases, SI constants, deterministic RNG
-   │  ├─ ids.rs               # BodyId / ConstraintId / OpticId
-   │  ├─ shape.rs             # serializable ShapeKind -> parry SharedShape
-   │  ├─ polygon.rs           # ear clipping, gear outline, half-plane clipping
-   │  ├─ body.rs              # mass/inertia, point forces & impulses, energy
-   │  ├─ collision.rs         # spatial-hash broadphase + parry manifolds/raycast
-   │  ├─ solver.rs            # sequential impulses: contacts, rods, hinges, motors
-   │  ├─ constraint.rs        # springs, rods, hinges, thrusters, attractors
-   │  ├─ particles.rs         # SPH fluid + spatial hash + colliders
-   │  ├─ optics.rs            # reflection / Snell refraction ray tracer
-   │  ├─ telemetry.rs         # 60 Hz ring buffers for plots
-   │  ├─ tools.rs             # plane slicing + global shake
-   │  ├─ scene.rs             # versioned .phun3d envelope + JSON IO
-   │  ├─ templates.rs         # the five starter scenes
-   │  └─ world.rs             # World state + fixed-step integrator
-   ├─ phun3d-render/          # wgpu renderer (no egui dependency)
-   │  ├─ camera.rs            # f64 orbit camera, [0,1]-depth projection, rays
-   │  ├─ mesh.rs              # CPU tessellation of every ShapeKind
-   │  ├─ lines.rs             # line/arrow/arc/grid batch
-   │  ├─ renderer.rs          # device/surface/pipelines + frame recording
-   │  ├─ scene.rs             # World -> GPU meshes/objects/instanced particles
-   │  └─ shaders/*.wgsl       # cel mesh + outline, lines, particles
-   └─ phun3d-app/             # winit + egui-winit + egui-wgpu application
-      └─ src/app/
-         ├─ mod.rs            # event loop, state, fixed-step accumulator, keys
-         ├─ frame.rs          # physics -> overlays -> 3D pass -> egui pass
-         ├─ interaction.rs    # picking, grab tether, camera drag, gizmos
-         ├─ actions.rs        # spawn/edit/constraint/scene-file actions
-         ├─ overlays.rs       # grid, vectors, arcs, rays, trails, gizmo drawing
-         ├─ ui.rs             # top bar, tool dock, inspector, plots, modals
-         └─ tests.rs          # headless pointer/interaction tests
-```
-
-### Precision & units
-
-- Everything in `phun3d-core` is **`f64`** with **SI units**: metres, kilograms,
-  seconds; `g = 9.80665 m/s²`. Values are cast to `f32` only when building GPU
-  buffers.
-- The fixed sub-step is **`1/240 s`** (`FIXED_DT`). The frame loop uses an
-  accumulator clamped to 16 steps/frame to avoid a spiral of death.
-
-### Integrator (variational / symplectic)
-
-For separable Lagrangians the world uses **symplectic (semi-implicit) Euler**,
-a variational integrator that preserves a modified Hamiltonian instead of
-drifting energy like explicit Euler:
-
-```
-# per fixed step h = 1/240
-F  = gravity + attractors + mutual gravity + thrusters + spring tethers
-v += (F / m) h + I⁻¹ τ h          # kick (forces)
-v *= exp(-damping h)
-# collision detection (parry contact manifolds on a spatial hash)
-# sequential-impulse solve:
-#   normal impulses + Baumgarte bias + restitution,
-#   Coulomb friction cone, bilateral rods, 3-axis ball joints + motors
-x += v h                           # drift (positions)
-q += 0.5 * ω_quat * q h            # orientation
-```
-
-Contacts use parry3d-f64's GJK/EPA-based manifold generator; the broadphase is a
-deterministic spatial hash with infinite planes handled separately. The
-telemetry graphs make the bounded energy behaviour directly observable.
-
----
-
-## 🚀 Build & run
-
-### Prerequisites
-
-- Rust **1.88+** (edition 2024; tested with 1.99).
-- A Vulkan, Metal, DX12 or WebGPU-capable GPU/driver. On Linux, `wgpu`/`winit`
-  load X11/Wayland/Vulkan libraries at runtime (`libX11`, `libxcb`,
-  `libxkbcommon`, `libvulkan`, …); the system packages providing them must be
-  present. No `-dev` headers or `pkg-config` are required because the windowing
-  and graphics libraries are loaded dynamically.
-
-```bash
-cargo run -p phun3d-app --release     # optimised
-# or, for fast iteration:
-cargo run -p phun3d-app
-```
-
-A convenience wrapper is provided for minimal/Nix-managed Linux environments:
-
-```bash
-./run.sh
-```
-
-> **Linux library path (NixOS / minimal shells / Flatpak):** `winit`/`wgpu`
-> `dlopen` X11, xkbcommon, GL and Vulkan libraries. `./run.sh` automatically
-> collects them from `/usr/lib/x86_64-linux-gnu` (Flatpak/Debian) **and** from
-> the exact versioned SONAMEs under `/nix/store/*/lib` (native NixOS), and
-> wires up `/run/opengl-driver` ICD/DRI paths. If you run the binary directly,
-> export `LD_LIBRARY_PATH` yourself. If Vulkan surface creation fails, try
-> `WGPU_BACKEND=gl ./run.sh` (or `WGPU_BACKEND=vulkan`).
-
-### Tests
-
-```bash
-cargo test --workspace
-```
-
-The suite currently covers polygon triangulation/clipping, gear outlines,
-every collider build, the parry contact normal convention, JSON round-trips,
-ball resting/bouncing, box stacking, spring contraction, SPH fluid stability,
-orbital energy conservation, body slicing/shake, and headless pointer
-spawn/grab/gizmo interactions.
-
----
-
 ## 🎮 Controls
 
 | Input | Action |
@@ -182,13 +65,6 @@ spawn/grab/gizmo interactions.
 | **F** | Frame selection · **Esc** Cancel interaction |
 
 Tool shortcuts are shown in each button's tooltip (`V/G/R/S/B/O/C/P/E/F/N/Y/U/K/H/T/L/M/I/W/A`).
-
-### Connecting mechanical elements
-
-1. Select the first body, then **Ctrl+click** a second body.
-2. Open the **Elements** tab and choose **Add Spring** or **Add Motor Hinge**.
-   A hinge with only one body anchors that body to the world.
-3. Select a body and use **Add Thruster**; tune force in the Elements list.
 
 ---
 
