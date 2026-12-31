@@ -9,6 +9,7 @@ use std::collections::HashMap;
 
 use parry3d_f64::query::{
     ContactManifold, ContactManifoldsWorkspace, DefaultQueryDispatcher, PersistentQueryDispatcher,
+    Ray,
 };
 
 use crate::body::RigidBody;
@@ -39,6 +40,53 @@ const CELL_SIZE: f64 = 1.5;
 const MAX_CELLS_PER_BODY: usize = 256;
 /// Parry prediction distance (m): generate contacts slightly before touch.
 const PREDICTION: f64 = 0.02;
+
+/// Result of a pointer ray-cast against bodies.
+#[derive(Clone, Copy, Debug)]
+pub struct BodyRayHit {
+    pub body: BodyId,
+    pub point: Vec3,
+    pub normal: Vec3,
+    pub distance: f64,
+}
+
+/// Cast a ray against every body collider, returning the nearest hit.
+pub fn raycast_bodies(
+    bodies: &[RigidBody],
+    origin: Vec3,
+    direction: Vec3,
+    max_distance: f64,
+) -> Option<BodyRayHit> {
+    let dir = direction.try_normalize(1e-12)?;
+    let ray = Ray::new(crate::math::Pt3::from(origin), dir);
+    let mut best: Option<(f64, BodyRayHit)> = None;
+    for b in bodies {
+        let Some(collider) = &b.collider else {
+            continue;
+        };
+        let iso = b.shape_isometry();
+        if let Some(inter) =
+            collider.cast_ray_and_get_normal(&iso, &ray, max_distance, true)
+        {
+            let toi = inter.time_of_impact;
+            if toi <= 1e-5 {
+                continue;
+            }
+            if best.as_ref().map_or(true, |(t, _)| toi < *t) {
+                best = Some((
+                    toi,
+                    BodyRayHit {
+                        body: b.id,
+                        point: origin + dir * toi,
+                        normal: inter.normal.normalize(),
+                        distance: toi,
+                    },
+                ));
+            }
+        }
+    }
+    best.map(|(_, hit)| hit)
+}
 
 /// Run one collision-detection pass over all bodies.
 pub fn detect_contacts(bodies: &[RigidBody]) -> Vec<Contact> {

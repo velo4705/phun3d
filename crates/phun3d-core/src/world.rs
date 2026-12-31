@@ -16,6 +16,24 @@ use crate::solver;
 use crate::telemetry::{arr3, BodySample, GlobalSample, TelemetryBook};
 use crate::EARTH_GRAVITY;
 
+/// A spring-damped virtual tether used by the pointer grab tool.
+///
+/// The force is mass-normalised (a damped spring with natural frequency
+/// `omega`), which keeps the feel consistent across bodies of very different
+/// mass and stable at the 240 Hz sub-step.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct GrabTether {
+    pub body: BodyId,
+    /// Anchor point in the body's local frame.
+    pub local_anchor: Vec3,
+    /// World-space target the anchor is pulled toward.
+    pub target: Vec3,
+    /// Natural frequency (rad/s).
+    pub omega: f64,
+    /// Damping ratio (1 = critically damped).
+    pub zeta: f64,
+}
+
 /// Tunable world-level settings.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct WorldSettings {
@@ -70,8 +88,16 @@ pub struct World {
     pub optics: Vec<OpticObject>,
     pub emitters: Vec<LaserEmitter>,
 
+    /// Active pointer grab tether (not serialized).
+    #[serde(skip)]
+    pub grab: Option<GrabTether>,
+
     pub time: f64,
     pub step_count: u64,
+
+    /// Deterministic seed counter for one-shot effects such as shakes.
+    #[serde(default)]
+    pub fx_seed: u64,
 
     // ID counters.
     next_body: u64,
@@ -119,8 +145,10 @@ impl World {
             fluids: Vec::new(),
             optics: Vec::new(),
             emitters: Vec::new(),
+            grab: None,
             time: 0.0,
             step_count: 0,
+            fx_seed: 0x1234_5678_9abc_def0,
             next_body: 1,
             next_constraint: 1,
             next_thruster: 1,
@@ -441,6 +469,22 @@ impl World {
             let dir = b.rotation * t.local_direction;
             let point = b.position + b.rotation * t.local_position;
             b.apply_force_at(dir * t.force, point);
+        }
+
+        // Pointer grab tether (mass-normalised damped spring).
+        if let Some(grab) = self.grab.clone() {
+            if let Some(&idx) = self.index.get(&grab.body.0) {
+                let b = &mut self.bodies[idx];
+                if b.dynamic {
+                    let anchor = b.position + b.rotation * grab.local_anchor;
+                    let velocity = b.point_velocity(anchor);
+                    let omega = grab.omega;
+                    let force = b.mass
+                        * (omega * omega * (grab.target - anchor)
+                            - 2.0 * grab.zeta * omega * velocity);
+                    b.apply_force_at(force, anchor);
+                }
+            }
         }
     }
 

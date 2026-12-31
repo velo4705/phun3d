@@ -1872,6 +1872,8 @@ dependencies = [
  "bytemuck",
  "nalgebra",
  "phun3d-core",
+ "pollster",
+ "raw-window-handle",
  "wgpu",
 ]
 

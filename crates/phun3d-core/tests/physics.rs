@@ -175,6 +175,68 @@ fn fluid_rests_above_plane_without_nan() {
 }
 
 #[test]
+fn box_slice_creates_two_halves() {
+    let mut w = World::default();
+    let id = w.spawn(
+        ShapeKind::Box {
+            hx: 1.0,
+            hy: 1.0,
+            hz: 1.0,
+        },
+        Vec3::zeros(),
+    );
+    let ids = w
+        .slice_body(id, phun3d_core::SliceAxis::X)
+        .expect("box should slice");
+    assert_eq!(w.bodies.len(), 2);
+
+    let a = w.body(ids[0]).unwrap();
+    let b = w.body(ids[1]).unwrap();
+    assert!((a.position.x + 0.5).abs() < 1e-6, "neg centre {}", a.position.x);
+    assert!((b.position.x - 0.5).abs() < 1e-6, "pos centre {}", b.position.x);
+    match &a.shape {
+        ShapeKind::Box { hx, .. } => assert!((hx - 0.5).abs() < 1e-9),
+        other => panic!("expected box half, got {other:?}"),
+    }
+
+    // Spheres are not sliceable.
+    let s = w.spawn(ShapeKind::Sphere { radius: 1.0 }, Vec3::new(5.0, 0.0, 0.0));
+    assert!(w.slice_body(s, phun3d_core::SliceAxis::X).is_none());
+}
+
+#[test]
+fn polygon_slice_produces_two_extrusions() {
+    let mut w = World::default();
+    let square = vec![[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]];
+    let id = w.spawn(
+        ShapeKind::ExtrudedPolygon {
+            polygon: square,
+            height: 1.0,
+        },
+        Vec3::zeros(),
+    );
+    let ids = w
+        .slice_body(id, phun3d_core::SliceAxis::Z)
+        .expect("polygon should slice");
+    assert_eq!(w.bodies.len(), 2);
+    for i in ids {
+        assert!(matches!(
+            w.body(i).unwrap().shape,
+            ShapeKind::ExtrudedPolygon { .. }
+        ));
+    }
+}
+
+#[test]
+fn shake_adds_velocity() {
+    let mut w = World::default();
+    let id = w.spawn(ShapeKind::Sphere { radius: 0.5 }, Vec3::new(0.0, 2.0, 0.0));
+    assert_eq!(w.body(id).unwrap().linvel.norm(), 0.0);
+    w.shake(5.0);
+    assert!(w.body(id).unwrap().linvel.norm() > 1.0);
+}
+
+#[test]
 fn spring_connects_and_pulls_bodies() {
     let mut w = World::default();
     let a = w.spawn(ShapeKind::Sphere { radius: 0.3 }, Vec3::new(-2.0, 0.0, 0.0));

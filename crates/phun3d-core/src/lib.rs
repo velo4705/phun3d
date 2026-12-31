@@ -33,20 +33,22 @@ pub mod shape;
 pub mod solver;
 pub mod telemetry;
 pub mod templates;
+pub mod tools;
 pub mod world;
 
 pub use body::RigidBody;
 pub use collision::{Contact, ContactPoint};
 pub use constraint::{Anchor, Attractor, Constraint, ConstraintKind, Thruster};
 pub use ids::{BodyId, ConstraintId, OpticId};
-pub use math::{EARTH_GRAVITY, FIXED_DT};
+pub use math::{EARTH_GRAVITY, FIXED_DT, MAX_STEPS_PER_FRAME};
 pub use optics::{LaserEmitter, LightSegment, LightTrace, OpticKind, OpticObject};
 pub use particles::{FluidParticle, FluidSystem};
 pub use shape::ShapeKind;
 pub use telemetry::{BodySample, TelemetryBook};
 pub use scene::{SceneFile, SceneLoadError};
 pub use templates::TemplateKind;
-pub use world::{World, WorldSettings, PALETTE};
+pub use tools::SliceAxis;
+pub use world::{GrabTether, World, WorldSettings, PALETTE};
 
 pub fn core_version() -> &'static str {
     env!("CARGO_PKG_VERSION")

@@ -191,6 +191,69 @@ pub fn centroid(points: &[[f64; 2]]) -> [f64; 2] {
     }
 }
 
+/// Which coordinate axis a vertical slicing plane is perpendicular to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SliceAxis2 {
+    /// Cut at constant X (plane normal = X).
+    X,
+    /// Cut at constant Z (plane normal = Z).
+    Z,
+}
+
+/// Clip a polygon against one axis-aligned half-plane (Sutherland–Hodgman).
+///
+/// Keeps points with `coord(axis) >= bound` when `keep_greater` is true,
+/// otherwise points with `coord(axis) <= bound`.
+pub fn clip_axis(
+    polygon: &[[f64; 2]],
+    axis: SliceAxis2,
+    bound: f64,
+    keep_greater: bool,
+) -> Vec<[f64; 2]> {
+    let ai = match axis {
+        SliceAxis2::X => 0,
+        SliceAxis2::Z => 1,
+    };
+    let inside = |p: [f64; 2]| {
+        if keep_greater {
+            p[ai] >= bound - 1e-10
+        } else {
+            p[ai] <= bound + 1e-10
+        }
+    };
+
+    if polygon.is_empty() {
+        return Vec::new();
+    }
+
+    // Single-pass Sutherland–Hodgman against the infinite clipping line.
+    let mut out: Vec<[f64; 2]> = Vec::with_capacity(polygon.len() + 4);
+    for i in 0..polygon.len() {
+        let s = polygon[i];
+        let e = polygon[(i + 1) % polygon.len()];
+        let s_in = inside(s);
+        let e_in = inside(e);
+        let intersect = || {
+            let denom = e[ai] - s[ai];
+            if denom.abs() < 1e-12 {
+                s
+            } else {
+                let t = (bound - s[ai]) / denom;
+                [s[0] + (e[0] - s[0]) * t, s[1] + (e[1] - s[1]) * t]
+            }
+        };
+        if e_in {
+            if !s_in {
+                out.push(intersect());
+            }
+            out.push(e);
+        } else if s_in {
+            out.push(intersect());
+        }
+    }
+    dedup(&out, 1e-9)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -228,6 +291,21 @@ mod tests {
         let g = gear_outline(12, 0.4, 0.55);
         assert_eq!(g.len(), 48);
         assert!(signed_area(&g) > 0.0);
+    }
+
+    #[test]
+    fn clip_square_in_half() {
+        let sq = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]];
+        let right = clip_axis(&sq, SliceAxis2::X, 0.0, true);
+        let left = clip_axis(&sq, SliceAxis2::X, 0.0, false);
+        assert!(right.len() >= 3);
+        assert!(left.len() >= 3);
+        // Every retained point satisfies its half-plane.
+        assert!(right.iter().all(|p| p[0] >= -1e-9));
+        assert!(left.iter().all(|p| p[0] <= 1e-9));
+        // Each half has roughly half the area.
+        assert!((signed_area(&right) - 2.0).abs() < 1e-6);
+        assert!((signed_area(&left) - 2.0).abs() < 1e-6);
     }
 
     #[test]

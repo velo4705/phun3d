@@ -182,33 +182,42 @@ fn optics_table() -> World {
     settings.grid_enabled = false;
     let mut w = World::new(settings);
 
-    // Table top: 8 x 0.1 x 4 m, top surface at y = 0.8.
+    // Floor so anything that leaves the bench does not fall forever.
+    w.spawn_static(
+        ShapeKind::Plane {
+            normal: Vec3::y(),
+        },
+        Vec3::zeros(),
+        [0.16, 0.17, 0.22, 1.0],
+    );
+
+    // Table top: 8 x 0.1 x 5.6 m, top surface at y = 0.83.
     let top = w.spawn_static(
         ShapeKind::Box {
             hx: 4.0,
             hy: 0.05,
-            hz: 2.0,
+            hz: 2.8,
         },
-        Vec3::new(0.0, 0.75, 0.0),
+        Vec3::new(0.0, 0.78, 0.0),
         [0.55, 0.38, 0.24, 1.0],
     );
     let _ = top;
-    // Legs.
+    // Legs from floor to underside.
     for x in [-3.7, 3.7] {
-        for z in [-1.7, 1.7] {
+        for z in [-2.5, 2.5] {
             w.spawn_static(
                 ShapeKind::Box {
                     hx: 0.08,
-                    hy: 0.75,
+                    hy: 0.39,
                     hz: 0.08,
                 },
-                Vec3::new(x, 0.0, z),
+                Vec3::new(x, 0.39, z),
                 [0.4, 0.27, 0.16, 1.0],
             );
         }
     }
 
-    let beam_y = 1.2;
+    let beam_y = 1.25;
 
     // Laser emitter at the left end, pointing +X.
     w.add_emitter(crate::optics::LaserEmitter::new(
@@ -263,13 +272,13 @@ fn marble_contraption() -> World {
     let mut w = World::new(WorldSettings::default());
     ground(&mut w, [0.45, 0.58, 0.42, 1.0]);
 
-    // Main ramp (high on the right, low on the left).
-    let angle = 0.32_f64;
+    // Ramp slopes down toward +X (negative Z rotation lowers the +X end).
+    let angle = -0.32_f64;
     let ramp_rot = Quat::from_euler_angles(0.0, 0.0, angle);
-    let center = Vec3::new(-1.2, 1.15, 0.0);
+    let center = Vec3::new(-1.4, 0.95, 0.0);
     let ramp = w.spawn_static(
         ShapeKind::Box {
-            hx: 3.0,
+            hx: 2.2,
             hy: 0.1,
             hz: 0.8,
         },
@@ -281,10 +290,10 @@ fn marble_contraption() -> World {
         b.friction = 0.35;
     }
 
-    // Marbles resting on the high part of the ramp.
+    // Marbles resting near the high (-X) end of the ramp.
     for i in 0..6 {
         let local = Vec3::new(
-            1.8 - i as f64 * 0.42,
+            -1.5 + i as f64 * 0.34,
             0.1 + 0.17,
             (i as f64 - 2.5) * 0.22,
         );
@@ -293,13 +302,14 @@ fn marble_contraption() -> World {
         if let Some(b) = w.body_mut(id) {
             b.restitution = 0.2;
             b.friction = 0.25;
-            b.linvel = ramp_rot * Vec3::new(-0.5, 0.0, 0.0);
+            // Gentle push down-slope (+X local for this orientation).
+            b.linvel = ramp_rot * Vec3::new(0.6, 0.0, 0.0);
         }
     }
 
-    // Domino chain on the ground in the path of the marbles.
-    for i in 0..12 {
-        let x = -3.6 + i as f64 * 0.42;
+    // Domino chain on flat ground just beyond the low (+X) end of the ramp.
+    for i in 0..11 {
+        let x = 1.35 + i as f64 * 0.42;
         let id = w.spawn(
             ShapeKind::Box {
                 hx: 0.06,
@@ -315,7 +325,7 @@ fn marble_contraption() -> World {
         }
     }
 
-    // A few catch blocks at the end.
+    // Catch blocks at the end of the chain.
     for i in 0..3 {
         let id = w.spawn(
             ShapeKind::Box {
@@ -323,7 +333,7 @@ fn marble_contraption() -> World {
                 hy: 0.3,
                 hz: 0.3,
             },
-            Vec3::new(2.2 + i as f64 * 0.7, 0.3, 0.0),
+            Vec3::new(6.1 + i as f64 * 0.7, 0.3, 0.0),
         );
         if let Some(b) = w.body_mut(id) {
             b.color = [0.3, 0.55, 0.95, 1.0];

@@ -11,3 +11,5 @@ phun3d-core = { workspace = true }
 wgpu = { workspace = true }
 bytemuck = { workspace = true }
 nalgebra = { workspace = true }
+pollster = { workspace = true }
+raw-window-handle = "0.6"

@@ -14,7 +14,7 @@ use crate::polygon::{gear_outline, triangulate};
 /// The kind of geometry attached to a body.
 ///
 /// All dimensions are full/half sizes as documented per variant, in metres.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum ShapeKind {
     /// Axis-aligned box with **half** extents (hx, hy, hz).
     Box { hx: f64, hy: f64, hz: f64 },
