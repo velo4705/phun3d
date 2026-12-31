@@ -53,6 +53,38 @@ fn aim(app: &mut App, p: Vec3) {
 }
 
 #[test]
+fn viewport_center_is_not_consumed_by_egui() {
+    // Regression: an empty CentralPanel used to cover the whole 3D viewport,
+    // making egui report every world click as consumed.
+    let mut app = App::new();
+    app.ui.show_templates = false;
+    let ctx = egui::Context::default();
+
+    let mut raw = egui::RawInput::default();
+    raw.screen_rect = Some(egui::Rect::from_min_size(
+        egui::pos2(0.0, 0.0),
+        egui::vec2(1440.0, 900.0),
+    ));
+    raw.predicted_dt = 1.0 / 60.0;
+    // Inside the central viewport: right of the 86px tool dock, left of the
+    // 310px inspector, below the top bar and above the bottom docks.
+    raw.events
+        .push(egui::Event::PointerMoved(egui::pos2(700.0, 420.0)));
+
+    let mut over_area = true;
+    let mut wants = true;
+    let _ = ctx.run(raw, |ctx| {
+        app.ui(ctx);
+        // Query while the pass layout / unused_rect is live.
+        over_area = ctx.is_pointer_over_area();
+        wants = ctx.wants_pointer_input();
+    });
+
+    assert!(!over_area, "3D viewport centre must not be an egui area");
+    assert!(!wants);
+}
+
+#[test]
 fn click_spawns_a_box_on_the_ground() {
     let mut app = test_app();
     // Keep only the ground plane.

@@ -16,7 +16,11 @@ impl App {
         self.inspector(ctx);
         self.telemetry_panel(ctx);
         self.status_bar(ctx);
-        self.central_hud(ctx);
+        // NOTE: there is intentionally no `CentralPanel` here. An empty
+        // CentralPanel registers an egui Area over the entire 3D viewport,
+        // which makes `Context::wants_pointer_input()` report every click as
+        // consumed and blocks the app's own mouse handling. The wgpu pass
+        // paints the whole surface, so the centre needs no egui panel.
 
         if self.ui.show_templates {
             self.template_window(ctx);
@@ -661,12 +665,6 @@ impl App {
                     );
                 });
             });
-    }
-
-    fn central_hud(&mut self, ctx: &egui::Context) {
-        egui::CentralPanel::default()
-            .frame(egui::Frame::NONE)
-            .show(ctx, |_ui| {});
     }
 
     // ---- Modals -----------------------------------------------------------
