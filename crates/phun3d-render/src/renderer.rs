@@ -123,8 +123,10 @@ impl Renderer {
             + Sync
             + 'static,
     {
+        // Honor WGPU_BACKEND (e.g. WGPU_BACKEND=gl) when set, otherwise all.
+        let backends = wgpu::Backends::from_env().unwrap_or_else(wgpu::Backends::all);
         let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
-            backends: wgpu::Backends::all(),
+            backends,
             ..Default::default()
         });
         let surface = instance.create_surface(window)?;

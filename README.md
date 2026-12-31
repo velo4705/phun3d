@@ -139,11 +139,13 @@ A convenience wrapper is provided for minimal/Nix-managed Linux environments:
 ./run.sh
 ```
 
-> **Note for NixOS / Flatpak-runtime shells:** if `winit` reports
-> *"Failed to load one of xlib's shared libraries"*, put the runtime X11/Vulkan
-> libraries on the loader path, e.g.
-> `export LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu:$LD_LIBRARY_PATH`
-> (the included `run.sh` does this when that directory exists).
+> **Linux library path (NixOS / minimal shells / Flatpak):** `winit`/`wgpu`
+> `dlopen` X11, xkbcommon, GL and Vulkan libraries. `./run.sh` automatically
+> collects them from `/usr/lib/x86_64-linux-gnu` (Flatpak/Debian) **and** from
+> the exact versioned SONAMEs under `/nix/store/*/lib` (native NixOS), and
+> wires up `/run/opengl-driver` ICD/DRI paths. If you run the binary directly,
+> export `LD_LIBRARY_PATH` yourself. If Vulkan surface creation fails, try
+> `WGPU_BACKEND=gl ./run.sh` (or `WGPU_BACKEND=vulkan`).
 
 ### Tests
 
