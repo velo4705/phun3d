@@ -2,6 +2,7 @@
 
 mod actions;
 mod frame;
+mod icons;
 mod interaction;
 mod overlays;
 mod ui;
@@ -141,6 +142,8 @@ pub struct UiState {
     pub show_json: bool,
     pub show_help: bool,
     pub show_telemetry: bool,
+    pub show_world: bool,
+    pub show_inspector: bool,
     pub right_tab: RightTab,
 
     pub spawn_scale: f32,
@@ -172,7 +175,9 @@ impl Default for UiState {
             show_templates: true,
             show_json: false,
             show_help: false,
-            show_telemetry: true,
+            show_telemetry: false,
+            show_world: false,
+            show_inspector: false,
             right_tab: RightTab::World,
             spawn_scale: 1.0,
             poly_height: 1.0,

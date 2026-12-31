@@ -1,29 +1,92 @@
-//! egui interface: top bar, tool dock, inspector, telemetry plots and modals.
+//! Minimal floating HUD (Algodoo-style): slim top-left menu pill, compact
+//! two-column tool dock, top-right icon dock, centered transport pill,
+//! a scale ruler, and contextual popover windows for everything else.
 
-use egui::{Color32, RichText};
+use egui::{Color32, Pos2, Stroke, Vec2};
 use egui_plot::{Line, Plot, PlotPoints};
 
 use phun3d_core::math::Vec3;
 use phun3d_core::templates::TemplateKind;
 use phun3d_core::{ShapeKind, FIXED_DT};
 
+use super::icons::{self, Icon};
 use super::{App, RightTab, Tool};
+
+const TOOL_GROUPS: &[&[Tool]] = &[
+    &[Tool::Select, Tool::Move, Tool::Rotate, Tool::Scale],
+    &[
+        Tool::Box,
+        Tool::Sphere,
+        Tool::Cylinder,
+        Tool::Polygon,
+        Tool::Gear,
+        Tool::Brush,
+        Tool::Plane,
+    ],
+    &[
+        Tool::Rope,
+        Tool::Chain,
+        Tool::Spring,
+        Tool::Hinge,
+        Tool::Thruster,
+    ],
+    &[
+        Tool::Laser,
+        Tool::Mirror,
+        Tool::Lens,
+        Tool::Fluid,
+        Tool::Attractor,
+    ],
+];
+
+fn tool_icon(t: Tool) -> Icon {
+    match t {
+        Tool::Select => Icon::Cursor,
+        Tool::Move => Icon::Move,
+        Tool::Rotate => Icon::Rotate,
+        Tool::Scale => Icon::Scale,
+        Tool::Box => Icon::Box,
+        Tool::Sphere => Icon::Sphere,
+        Tool::Cylinder => Icon::Cylinder,
+        Tool::Polygon => Icon::Polygon,
+        Tool::Gear => Icon::Gear,
+        Tool::Brush => Icon::Brush,
+        Tool::Plane => Icon::Plane,
+        Tool::Rope => Icon::Rope,
+        Tool::Chain => Icon::Chain,
+        Tool::Spring => Icon::Spring,
+        Tool::Hinge => Icon::Hinge,
+        Tool::Thruster => Icon::Thruster,
+        Tool::Laser => Icon::Laser,
+        Tool::Mirror => Icon::Mirror,
+        Tool::Lens => Icon::Lens,
+        Tool::Fluid => Icon::Fluid,
+        Tool::Attractor => Icon::Attractor,
+    }
+}
 
 impl App {
     pub(super) fn ui(&mut self, ctx: &egui::Context) {
-        self.top_bar(ctx);
+        apply_theme(ctx);
+
+        self.top_left_bar(ctx);
         self.tool_dock(ctx);
-        self.inspector(ctx);
-        self.telemetry_panel(ctx);
-        self.status_bar(ctx);
-        // NOTE: there is intentionally no `CentralPanel` here. An empty
-        // CentralPanel registers an egui Area over the entire 3D viewport,
-        // which makes `Context::wants_pointer_input()` report every click as
-        // consumed and blocks the app's own mouse handling. The wgpu pass
-        // paints the whole surface, so the centre needs no egui panel.
+        self.top_right_dock(ctx);
+        self.transport_bar(ctx);
+        self.tool_options_card(ctx);
+        self.scale_ruler(ctx);
 
         if self.ui.show_templates {
-            self.template_window(ctx);
+            self.templates_window(ctx);
+        }
+        if self.ui.show_world {
+            self.world_window(ctx);
+        }
+        if self.ui.show_inspector {
+            self.inspector_window(ctx);
+        }
+        if self.ui.show_telemetry {
+            self.telemetry_window(ctx);
         }
         if self.ui.show_json {
             self.json_window(ctx);
@@ -33,171 +96,372 @@ impl App {
         }
     }
 
-    // ---- Top bar ----------------------------------------------------------
+    // ------------------------------------------------------------------
+    // Top-left menu pill
+    // ------------------------------------------------------------------
 
-    fn top_bar(&mut self, ctx: &egui::Context) {
-        egui::TopBottomPanel::top("top_bar").show(ctx, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                ui.heading("Phun3D");
-                ui.separator();
-                if ui.button("Templates").clicked() {
-                    self.ui.show_templates = true;
-                }
-                let play_label = if self.ui.playing { "Pause" } else { "Play" };
-                if ui.button(play_label).clicked() {
-                    self.ui.playing = !self.ui.playing;
-                }
-                if ui.button("Step").clicked() {
-                    self.world.step(FIXED_DT);
-                }
-                if ui.button("Reset").clicked() {
-                    let t = self.template;
-                    self.select_template(t);
-                }
-                ui.separator();
-                ui.label(format!("t = {:.2}s", self.world.time));
-                ui.label(format!("{:.0} FPS", self.fps));
-                ui.label(format!("{} bodies", self.world.bodies.len()));
-                ui.separator();
-                if ui.button("Save").clicked() {
-                    self.save_scene();
-                }
-                if ui.button("Load").clicked() {
-                    self.load_scene();
-                }
-                if ui.button("JSON").clicked() {
-                    self.export_json();
-                }
-                if ui.button("Help").clicked() {
-                    self.ui.show_help = !self.ui.show_help;
-                }
-                if ui.button("Plots").clicked() {
-                    self.ui.show_telemetry = !self.ui.show_telemetry;
-                }
+    fn top_left_bar(&mut self, ctx: &egui::Context) {
+        egui::Area::new(egui::Id::new("top_left_bar"))
+            .anchor(egui::Align2::LEFT_TOP, Vec2::new(10.0, 10.0))
+            .movable(false)
+            .interactable(true)
+            .show(ctx, |ui| {
+                panel_frame().show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.menu_button("File", |ui| {
+                            if ui.button("New / Templates…").clicked() {
+                                self.ui.show_templates = true;
+                                ui.close_menu();
+                            }
+                            if ui.button("Save scene").clicked() {
+                                self.save_scene();
+                                ui.close_menu();
+                            }
+                            if ui.button("Load quicksave").clicked() {
+                                self.load_scene();
+                                ui.close_menu();
+                            }
+                            if ui.button("Export / Import JSON…").clicked() {
+                                self.export_json();
+                                ui.close_menu();
+                            }
+                            ui.separator();
+                            if ui.button("Quit").clicked() {
+                                std::process::exit(0);
+                            }
+                        });
+                        ui.add_space(2.0);
+                        if icons::icon_button(ui, Icon::Palette, self.ui.show_world, "World & appearance").clicked() {
+                            self.ui.show_world = !self.ui.show_world;
+                        }
+                        if icons::icon_button(ui, Icon::Save, false, "Save scene (.phun3d)").clicked() {
+                            self.save_scene();
+                        }
+                        if icons::icon_button(ui, Icon::Folder, false, "Load quicksave").clicked() {
+                            self.load_scene();
+                        }
+                        if icons::icon_button(ui, Icon::Help, self.ui.show_help, "Help & controls").clicked() {
+                            self.ui.show_help = !self.ui.show_help;
+                        }
+                        ui.add_space(4.0);
+                        ui.label(
+                            egui::RichText::new("Phun3D")
+                                .color(icons::ICON_DIM)
+                                .size(13.0)
+                                .strong(),
+                        );
+                    });
+                });
             });
-        });
     }
 
-    // ---- Left tool dock ---------------------------------------------------
+    // ------------------------------------------------------------------
+    // Top-right icon dock
+    // ------------------------------------------------------------------
+
+    fn top_right_dock(&mut self, ctx: &egui::Context) {
+        egui::Area::new(egui::Id::new("top_right_dock"))
+            .anchor(egui::Align2::RIGHT_TOP, Vec2::new(-10.0, 10.0))
+            .movable(false)
+            .show(ctx, |ui| {
+                panel_frame().show(ui, |ui| {
+                    ui.vertical(|ui| {
+                        if icons::icon_button(ui, Icon::Templates, self.ui.show_templates, "Starter templates").clicked() {
+                            self.ui.show_templates = !self.ui.show_templates;
+                        }
+                        if icons::icon_button(ui, Icon::Palette, self.ui.show_world, "World settings").clicked() {
+                            self.ui.show_world = !self.ui.show_world;
+                        }
+                        if icons::icon_button(ui, Icon::Cube, self.ui.show_inspector, "Inspector (Body / Elements / Optics)").clicked() {
+                            self.ui.show_inspector = !self.ui.show_inspector;
+                        }
+                        if icons::icon_button(ui, Icon::Graph, self.ui.show_telemetry, "Telemetry graphs").clicked() {
+                            self.ui.show_telemetry = !self.ui.show_telemetry;
+                        }
+                    });
+                });
+            });
+    }
+
+    // ------------------------------------------------------------------
+    // Bottom-left two-column tool dock
+    // ------------------------------------------------------------------
 
     fn tool_dock(&mut self, ctx: &egui::Context) {
-        egui::SidePanel::left("tool_dock")
-            .default_width(86.0)
-            .resizable(false)
+        egui::Area::new(egui::Id::new("tool_dock"))
+            .anchor(egui::Align2::LEFT_BOTTOM, Vec2::new(10.0, -12.0))
+            .movable(false)
             .show(ctx, |ui| {
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    ui.add_space(4.0);
-                    let tools: &[(Tool, &str)] = &[
-                        (Tool::Select, "Select"),
-                        (Tool::Move, "Move"),
-                        (Tool::Rotate, "Rotate"),
-                        (Tool::Scale, "Scale"),
-                    ];
-                    for (tool, name) in tools {
-                        self.tool_button(ui, *tool, name);
-                    }
-                    ui.separator();
-                    let prims: &[(Tool, &str)] = &[
-                        (Tool::Box, "Box"),
-                        (Tool::Sphere, "Sphere"),
-                        (Tool::Cylinder, "Cylinder"),
-                        (Tool::Polygon, "Polygon"),
-                        (Tool::Gear, "Gear"),
-                        (Tool::Brush, "Brush"),
-                        (Tool::Plane, "Plane"),
-                    ];
-                    for (tool, name) in prims {
-                        self.tool_button(ui, *tool, name);
-                    }
-                    ui.separator();
-                    let mech: &[(Tool, &str)] = &[
-                        (Tool::Rope, "Rope"),
-                        (Tool::Chain, "Chain"),
-                        (Tool::Spring, "Spring"),
-                        (Tool::Hinge, "Hinge"),
-                        (Tool::Thruster, "Thrust"),
-                    ];
-                    for (tool, name) in mech {
-                        self.tool_button(ui, *tool, name);
-                    }
-                    ui.separator();
-                    let optics: &[(Tool, &str)] = &[
-                        (Tool::Laser, "Laser"),
-                        (Tool::Mirror, "Mirror"),
-                        (Tool::Lens, "Lens"),
-                        (Tool::Fluid, "Fluid"),
-                        (Tool::Attractor, "Attract"),
-                    ];
-                    for (tool, name) in optics {
-                        self.tool_button(ui, *tool, name);
-                    }
-                    ui.add_space(6.0);
+                panel_frame().show(ui, |ui| {
+                    ui.vertical(|ui| {
+                        for (gi, group) in TOOL_GROUPS.iter().enumerate() {
+                            if gi > 0 {
+                                ui.add_space(3.0);
+                                ui.separator();
+                                ui.add_space(3.0);
+                            }
+                            for pair in group.chunks(2) {
+                                ui.horizontal(|ui| {
+                                    for tool in pair {
+                                        let resp = icons::icon_button(
+                                            ui,
+                                            tool_icon(*tool),
+                                            self.ui.tool == *tool,
+                                            tool.label(),
+                                        );
+                                        if resp.clicked() {
+                                            self.ui.tool = *tool;
+                                        }
+                                    }
+                                });
+                            }
+                        }
+                    });
                 });
             });
     }
 
-    fn tool_button(&mut self, ui: &mut egui::Ui, tool: Tool, short: &str) {
-        let selected = self.ui.tool == tool;
-        let button = egui::Button::selectable(
-            selected,
-            RichText::new(short).size(13.0),
-        );
-        let resp = ui.add_sized([ui.available_width(), 26.0], button);
-        if resp.clicked() {
-            self.ui.tool = tool;
-        }
-        resp.on_hover_text(format!("{}  [{}]", tool.label(), tool.shortcut()));
+    // ------------------------------------------------------------------
+    // Bottom-center transport pill
+    // ------------------------------------------------------------------
+
+    fn transport_bar(&mut self, ctx: &egui::Context) {
+        egui::Area::new(egui::Id::new("transport_bar"))
+            .anchor(egui::Align2::CENTER_BOTTOM, Vec2::new(0.0, -14.0))
+            .movable(false)
+            .show(ctx, |ui| {
+                panel_frame().show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        if icons::transport_button(ui, Icon::ZoomOut, "Zoom out", false).clicked() {
+                            self.camera.zoom_factor(1.18);
+                        }
+                        if icons::transport_button(ui, Icon::ZoomIn, "Zoom in", false).clicked() {
+                            self.camera.zoom_factor(1.0 / 1.18);
+                        }
+                        if icons::transport_button(ui, Icon::Frame, "Frame selected (F)", false).clicked() {
+                            self.frame_selected();
+                        }
+                        transport_sep(ui);
+                        if icons::transport_button(ui, Icon::Reset, "Reset scene", false).clicked() {
+                            let t = self.template;
+                            self.select_template(t);
+                        }
+                        if icons::transport_button(ui, Icon::Step, "Single step", false).clicked() {
+                            self.world.step(FIXED_DT);
+                        }
+                        let play_icon = if self.ui.playing { Icon::Pause } else { Icon::Play };
+                        if icons::transport_button(
+                            ui,
+                            play_icon,
+                            if self.ui.playing { "Pause (Space)" } else { "Play (Space)" },
+                            true,
+                        )
+                        .clicked()
+                        {
+                            self.ui.playing = !self.ui.playing;
+                        }
+                        transport_sep(ui);
+                        if icons::transport_button(ui, Icon::Grid, "Toggle grid", self.ui.ov_grid).clicked() {
+                            self.ui.ov_grid = !self.ui.ov_grid;
+                        }
+                        if icons::transport_button(ui, Icon::Shake, "Shake all bodies", false).clicked() {
+                            self.shake_world();
+                        }
+                        if icons::transport_button(ui, Icon::Graph, "Telemetry", self.ui.show_telemetry).clicked() {
+                            self.ui.show_telemetry = !self.ui.show_telemetry;
+                        }
+                    });
+                });
+            });
     }
 
-    // ---- Right inspector --------------------------------------------------
+    // ------------------------------------------------------------------
+    // Contextual tool-options card (top-left under the menu pill)
+    // ------------------------------------------------------------------
 
-    fn inspector(&mut self, ctx: &egui::Context) {
-        egui::SidePanel::right("inspector")
-            .default_width(310.0)
+    fn tool_options_card(&mut self, ctx: &egui::Context) {
+        let tool = self.ui.tool;
+        egui::Area::new(egui::Id::new("tool_options"))
+            .anchor(egui::Align2::LEFT_TOP, Vec2::new(10.0, 60.0))
+            .movable(false)
+            .show(ctx, |ui| {
+                panel_frame().show(ui, |ui| {
+                    ui.set_width(208.0);
+                    ui.label(egui::RichText::new(tool.label()).strong().size(13.0));
+                    ui.add_space(4.0);
+                    self.tool_options_body(ui, tool);
+                    ui.add_space(4.0);
+                    ui.label(
+                        egui::RichText::new(format!("?  {}", tool.label()))
+                            .size(11.0)
+                            .color(icons::ICON_DIM),
+                    );
+                });
+            });
+    }
+
+    fn tool_options_body(&mut self, ui: &mut egui::Ui, tool: Tool) {
+        match tool {
+            Tool::Select | Tool::Move | Tool::Rotate | Tool::Scale => {
+                let hint = match tool {
+                    Tool::Select => "Drag a body to grab it with a spring tether. Ctrl+click to multi-select.",
+                    Tool::Move => "Drag the red/green/blue arrows to translate along an axis.",
+                    Tool::Rotate => "Drag a coloured ring to rotate around that axis.",
+                    Tool::Scale => "Drag an axis handle to scale the shape.",
+                    _ => "",
+                };
+                ui.label(egui::RichText::new(hint).size(11.5).color(icons::ICON_DIM));
+            }
+            Tool::Box | Tool::Sphere | Tool::Cylinder | Tool::Plane => {
+                ui.add(egui::Slider::new(&mut self.ui.spawn_scale, 0.2..=5.0).text("size"));
+                ui.label(hint("Click in the world to place."));
+            }
+            Tool::Gear => {
+                ui.add(egui::Slider::new(&mut self.ui.gear_teeth, 3..=48).text("teeth"));
+                ui.add(egui::Slider::new(&mut self.ui.spawn_scale, 0.3..=3.0).text("size"));
+                ui.label(hint("Click to place a parametric gear."));
+            }
+            Tool::Polygon => {
+                ui.add(egui::Slider::new(&mut self.ui.poly_height, 0.1..=6.0).text("extrude"));
+                ui.label(hint("Click ground points, then Enter to extrude · Esc cancels."));
+            }
+            Tool::Brush => ui.label(hint("Drag a freehand stroke; release to solidify.")),
+            Tool::Rope | Tool::Chain => {
+                ui.label(hint("Drag from the anchor point to the end point."));
+            }
+            Tool::Spring | Tool::Hinge | Tool::Thruster => {
+                ui.label(hint("Select one body (or Ctrl+click two), then add it in the Inspector → Elements."));
+                if ui.button("Open Elements").clicked() {
+                    self.ui.show_inspector = true;
+                    self.ui.right_tab = RightTab::Elements;
+                }
+            }
+            Tool::Laser | Tool::Mirror | Tool::Lens => {
+                ui.label(hint("Click in the world to place the optical element."));
+            }
+            Tool::Fluid => ui.label(hint("Click to spawn a block of 125 SPH particles.")),
+            Tool::Attractor => ui.label(hint("Click to place a gravity / magnetic attractor.")),
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Scale ruler (foreground, non-interactive)
+    // ------------------------------------------------------------------
+
+    fn scale_ruler(&self, ctx: &egui::Context) {
+        let rect = ctx.screen_rect();
+        let ppm = self.meters_per_pixel(rect.height());
+        if !ppm.is_finite() || ppm <= 0.0 {
+            return;
+        }
+        // Pick a nice round length close to ~120 px.
+        let target_m = 120.0 * ppm;
+        let pow = 10f64.powf(target_m.log10().floor());
+        let n = target_m / pow;
+        let nice = if n < 1.5 {
+            1.0
+        } else if n < 3.5 {
+            2.0
+        } else if n < 7.5 {
+            5.0
+        } else {
+            10.0
+        };
+        let bar_m = nice * pow;
+        let bar_px = (bar_m / ppm) as f32;
+
+        let painter = ctx.debug_painter();
+        let y = rect.bottom() - 30.0;
+        let x_right = rect.right() - 40.0;
+        let x_left = x_right - bar_px;
+        let col = Color32::from_rgba_premultiplied(235, 238, 245, 220);
+        painter.line_segment([Pos2::new(x_left, y), Pos2::new(x_right, y)], Stroke::new(1.6, col));
+        painter.line_segment([Pos2::new(x_left, y - 5.0), Pos2::new(x_left, y + 5.0)], Stroke::new(1.6, col));
+        painter.line_segment([Pos2::new(x_right, y - 5.0), Pos2::new(x_right, y + 5.0)], Stroke::new(1.6, col));
+        let label = if bar_m >= 1.0 {
+            format!("{bar_m:.0} m")
+        } else {
+            format!("{:.0} cm", bar_m * 100.0)
+        };
+        painter.text(
+            Pos2::new(x_left + bar_px * 0.5, y - 16.0),
+            egui::Align2::CENTER_BOTTOM,
+            label,
+            egui::FontId::proportional(12.0),
+            col,
+        );
+    }
+
+    fn meters_per_pixel(&self, viewport_height_px: f32) -> f64 {
+        let dist = self.camera.distance.max(0.1);
+        let visible_h = 2.0 * dist * (self.camera.fov_y * 0.5).tan();
+        visible_h / viewport_height_px.max(1.0) as f64
+    }
+
+    // ------------------------------------------------------------------
+    // Templates modal
+    // ------------------------------------------------------------------
+
+    fn templates_window(&mut self, ctx: &egui::Context) {
+        let mut open = self.ui.show_templates;
+        egui::Window::new("Choose a Starter Template")
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .default_width(560.0)
+            .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+            .show(ctx, |ui| {
+                ui.label("Jump into a prebuilt scene, or start from the Earth sandbox and remix it.");
+                ui.add_space(6.0);
+                for kind in TemplateKind::ALL {
+                    egui::Frame::group(ui.style()).rounding(8.0).show(ui, |ui| {
+                        ui.set_width(500.0);
+                        ui.horizontal(|ui| {
+                            ui.vertical(|ui| {
+                                ui.label(egui::RichText::new(kind.title()).strong().size(14.0));
+                                ui.label(egui::RichText::new(kind.description()).size(11.5).color(icons::ICON_DIM));
+                            });
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if ui.button("Launch").clicked() {
+                                    self.select_template(kind);
+                                }
+                            });
+                        });
+                    });
+                    ui.add_space(4.0);
+                }
+            });
+        self.ui.show_templates = open;
+    }
+
+    // ------------------------------------------------------------------
+    // World window
+    // ------------------------------------------------------------------
+
+    fn world_window(&mut self, ctx: &egui::Context) {
+        let mut open = self.ui.show_world;
+        egui::Window::new("World & Appearance")
+            .open(&mut open)
+            .default_width(320.0)
+            .default_height(560.0)
             .resizable(true)
             .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    for tab in [RightTab::World, RightTab::Body, RightTab::Elements, RightTab::Optics]
-                    {
-                        let label = match tab {
-                            RightTab::World => "World",
-                            RightTab::Body => "Body",
-                            RightTab::Elements => "Elements",
-                            RightTab::Optics => "Optics",
-                        };
-                        if ui
-                            .selectable_label(self.ui.right_tab == tab, label)
-                            .clicked()
-                        {
-                            self.ui.right_tab = tab;
-                        }
-                    }
-                });
-                ui.separator();
-                egui::ScrollArea::vertical().show(ui, |ui| match self.ui.right_tab {
-                    RightTab::World => self.world_tab(ui),
-                    RightTab::Body => self.body_tab(ui),
-                    RightTab::Elements => self.elements_tab(ui),
-                    RightTab::Optics => self.optics_tab(ui),
+                egui::ScrollArea::vertical().max_height(520.0).show(ui, |ui| {
+                    self.world_content(ui);
                 });
             });
+        self.ui.show_world = open;
     }
 
-    fn world_tab(&mut self, ui: &mut egui::Ui) {
+    fn world_content(&mut self, ui: &mut egui::Ui) {
         ui.heading("Gravity & World");
         let mut g = self.world.settings.gravity;
         let mut changed = false;
         ui.horizontal(|ui| {
             ui.label("g");
-            changed |= ui
-                .add(egui::DragValue::new(&mut g.x).speed(0.1).prefix("x "))
-                .changed();
-            changed |= ui
-                .add(egui::DragValue::new(&mut g.y).speed(0.1).prefix("y "))
-                .changed();
-            changed |= ui
-                .add(egui::DragValue::new(&mut g.z).speed(0.1).prefix("z "))
-                .changed();
+            changed |= ui.add(egui::DragValue::new(&mut g.x).speed(0.1).prefix("x ")).changed();
+            changed |= ui.add(egui::DragValue::new(&mut g.y).speed(0.1).prefix("y ")).changed();
+            changed |= ui.add(egui::DragValue::new(&mut g.z).speed(0.1).prefix("z ")).changed();
         });
         if changed {
             self.world.settings.gravity = g;
@@ -209,30 +473,17 @@ impl App {
             if ui.button("Zero-G").clicked() {
                 self.world.settings.gravity = Vec3::zeros();
             }
-            if ui.button("Shake!").on_hover_text("Apply a random impulse to every body").clicked() {
+            if ui.button("Shake!").clicked() {
                 self.shake_world();
             }
         });
 
-        ui.add(
-            egui::Slider::new(&mut self.world.settings.time_scale, 0.0..=3.0)
-                .text("time scale"),
-        );
-        ui.add(
-            egui::Slider::new(&mut self.world.settings.solver_iterations, 1..=24)
-                .text("solver iterations"),
-        );
-        ui.checkbox(
-            &mut self.world.settings.collisions_enabled,
-            "Collisions enabled",
-        );
+        ui.add(egui::Slider::new(&mut self.world.settings.time_scale, 0.0..=3.0).text("time scale"));
+        ui.add(egui::Slider::new(&mut self.world.settings.solver_iterations, 1..=24).text("solver iterations"));
+        ui.checkbox(&mut self.world.settings.collisions_enabled, "Collisions enabled");
         ui.checkbox(&mut self.world.settings.mutual_gravity, "Mutual Newtonian gravity");
         if self.world.settings.mutual_gravity {
-            ui.add(
-                egui::DragValue::new(&mut self.world.settings.gravity_constant)
-                    .speed(1e-12)
-                    .prefix("G "),
-            );
+            ui.add(egui::DragValue::new(&mut self.world.settings.gravity_constant).speed(1e-12).prefix("G "));
         }
 
         ui.separator();
@@ -242,17 +493,11 @@ impl App {
             self.world.settings.background = bg;
         }
         ui.add(egui::Slider::new(&mut self.world.settings.ambient, 0.0..=1.0).text("ambient"));
-        ui.checkbox(&mut self.world.settings.grid_enabled, "Show grid");
+        ui.checkbox(&mut self.ui.ov_grid, "Show grid");
         let mut gc = self.world.settings.grid_color;
         if ui.color_edit_button_rgba_unmultiplied(&mut gc).changed() {
             self.world.settings.grid_color = gc;
         }
-
-        ui.separator();
-        ui.heading("Spawn Defaults");
-        ui.add(egui::Slider::new(&mut self.ui.spawn_scale, 0.2..=5.0).text("size"));
-        ui.add(egui::Slider::new(&mut self.ui.poly_height, 0.1..=6.0).text("extrude height"));
-        ui.add(egui::Slider::new(&mut self.ui.gear_teeth, 3..=48).text("gear teeth"));
 
         ui.separator();
         ui.heading("Vector Overlays");
@@ -261,21 +506,55 @@ impl App {
         ui.checkbox(&mut self.ui.ov_momentum, "Momentum");
         ui.checkbox(&mut self.ui.ov_components, "X / Y / Z components");
         ui.checkbox(&mut self.ui.ov_angles, "Angle arcs");
-        ui.checkbox(&mut self.ui.ov_grid, "Grid lines");
         ui.checkbox(&mut self.ui.ov_trails, "Motion trails");
         if self.ui.ov_trails {
             ui.checkbox(&mut self.ui.trail_all, "Trail every body");
         }
     }
 
-    fn body_tab(&mut self, ui: &mut egui::Ui) {
+    // ------------------------------------------------------------------
+    // Inspector window (Body / Elements / Optics)
+    // ------------------------------------------------------------------
+
+    fn inspector_window(&mut self, ctx: &egui::Context) {
+        let mut open = self.ui.show_inspector;
+        egui::Window::new("Inspector")
+            .open(&mut open)
+            .default_width(330.0)
+            .default_height(600.0)
+            .resizable(true)
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    for tab in [RightTab::Body, RightTab::Elements, RightTab::Optics] {
+                        let label = match tab {
+                            RightTab::Body => "Body",
+                            RightTab::Elements => "Elements",
+                            RightTab::Optics => "Optics",
+                            RightTab::World => "World",
+                        };
+                        if ui.selectable_label(self.ui.right_tab == tab, label).clicked() {
+                            self.ui.right_tab = tab;
+                        }
+                    }
+                });
+                ui.separator();
+                egui::ScrollArea::vertical().max_height(520.0).show(ui, |ui| match self.ui.right_tab {
+                    RightTab::Body => self.body_content(ui),
+                    RightTab::Elements => self.elements_content(ui),
+                    RightTab::Optics => self.optics_content(ui),
+                    RightTab::World => self.world_content(ui),
+                });
+            });
+        self.ui.show_inspector = open;
+    }
+
+    fn body_content(&mut self, ui: &mut egui::Ui) {
         let Some(id) = self.selected else {
             ui.label("No body selected.");
-            ui.label("Use Select and click a body, or spawn one from the left dock.");
+            ui.label("Pick Select and click a body, or spawn one from the left dock.");
             return;
         };
 
-        // Read-only summary first.
         let (name, shape_name, dynamic, mass, contacts) = {
             let Some(b) = self.world.body(id) else {
                 ui.label("Selected body no longer exists.");
@@ -290,9 +569,13 @@ impl App {
                 b.contact_count,
             )
         };
-        ui.heading(name);
-        ui.label(format!("{shape_name} · id {} · {}", id.0, if dynamic { "dynamic" } else { "static" }));
-        ui.label(format!("mass {:.2} kg · contacts {contacts}", mass));
+        ui.label(egui::RichText::new(name).strong().size(14.0));
+        ui.label(format!(
+            "{shape_name} · id {} · {}",
+            id.0,
+            if dynamic { "dynamic" } else { "static" }
+        ));
+        ui.label(format!("mass {mass:.2} kg · contacts {contacts}"));
 
         ui.horizontal(|ui| {
             if ui.button("Clone").clicked() {
@@ -306,10 +589,10 @@ impl App {
             }
         });
         ui.horizontal(|ui| {
-            if ui.button("Slice X").on_hover_text("Cut with a plane through the centre, normal = local X").clicked() {
+            if ui.button("Slice X").on_hover_text("Cut with plane normal = local X").clicked() {
                 self.slice_selected(phun3d_core::SliceAxis::X);
             }
-            if ui.button("Slice Z").on_hover_text("Cut with a plane through the centre, normal = local Z").clicked() {
+            if ui.button("Slice Z").on_hover_text("Cut with plane normal = local Z").clicked() {
                 self.slice_selected(phun3d_core::SliceAxis::Z);
             }
         });
@@ -350,23 +633,21 @@ impl App {
             }
             ShapeKind::Gear { teeth, root_radius, tip_radius, thickness } => {
                 shape_changed |= ui.add(egui::Slider::new(teeth, 3..=64).text("teeth")).changed();
-                shape_changed |= ui.add(egui::Slider::new(root_radius, 0.05..=4.0).text("root radius")).changed();
-                shape_changed |= ui.add(egui::Slider::new(tip_radius, 0.06..=4.5).text("tip radius")).changed();
+                shape_changed |= ui.add(egui::Slider::new(root_radius, 0.05..=4.0).text("root")).changed();
+                shape_changed |= ui.add(egui::Slider::new(tip_radius, 0.06..=4.5).text("tip")).changed();
                 shape_changed |= ui.add(egui::Slider::new(thickness, 0.02..=2.0).text("thickness")).changed();
-                // Keep tip larger than root and both positive.
                 if tip_radius <= root_radius {
                     *tip_radius = *root_radius + 0.02;
                 }
             }
             ShapeKind::ExtrudedPolygon { height, .. } => {
-                shape_changed |= ui.add(egui::Slider::new(height, 0.05..=8.0).text("extrude height")).changed();
-                ui.label("Profile points can be re-sketch with the Polygon tool.");
-            }
-            ShapeKind::Plane { .. } => {
-                ui.label("Infinite plane (orientation via Rotate gizmo).");
+                shape_changed |= ui.add(egui::Slider::new(height, 0.05..=8.0).text("height")).changed();
             }
             ShapeKind::Brush { radius, .. } => {
-                shape_changed |= ui.add(egui::Slider::new(radius, 0.01..=0.5).text("stroke radius")).changed();
+                shape_changed |= ui.add(egui::Slider::new(radius, 0.01..=0.5).text("radius")).changed();
+            }
+            ShapeKind::Plane { .. } => {
+                ui.label("Infinite plane (rotate with the Rotate gizmo).");
             }
         }
         if shape_changed {
@@ -381,8 +662,8 @@ impl App {
             .changed()
         {
             body.density = density;
-            let shape = body.shape.clone();
-            body.set_shape(shape);
+            let s = body.shape.clone();
+            body.set_shape(s);
         }
         ui.add(egui::Slider::new(&mut body.friction, 0.0..=1.5).text("friction"));
         ui.add(egui::Slider::new(&mut body.restitution, 0.0..=1.0).text("restitution"));
@@ -392,7 +673,7 @@ impl App {
         ui.color_edit_button_rgba_unmultiplied(&mut body.color);
     }
 
-    fn elements_tab(&mut self, ui: &mut egui::Ui) {
+    fn elements_content(&mut self, ui: &mut egui::Ui) {
         ui.heading("Constraints & Elements");
         ui.label("Ctrl+click bodies to multi-select, then connect:");
         if ui.button("Add Spring").clicked() {
@@ -406,13 +687,13 @@ impl App {
         }
 
         ui.separator();
-        ui.label(RichText::new("Constraints").strong());
+        ui.label(egui::RichText::new("Constraints").strong());
         let mut removed = Vec::new();
         for c in self.world.constraints.iter_mut() {
             ui.horizontal(|ui| {
                 ui.checkbox(&mut c.enabled, "");
                 ui.label(&c.name);
-                if ui.small_button("x").on_hover_text("Remove").clicked() {
+                if ui.small_button("x").clicked() {
                     removed.push(c.id);
                 }
             });
@@ -422,7 +703,7 @@ impl App {
         }
 
         ui.separator();
-        ui.label(RichText::new("Thrusters").strong());
+        ui.label(egui::RichText::new("Thrusters").strong());
         let mut remove_t = Vec::new();
         for t in self.world.thrusters.iter_mut() {
             ui.horizontal(|ui| {
@@ -437,7 +718,7 @@ impl App {
         self.world.thrusters.retain(|t| !remove_t.contains(&t.id));
 
         ui.separator();
-        ui.label(RichText::new("Attractors").strong());
+        ui.label(egui::RichText::new("Attractors").strong());
         let mut remove_a = Vec::new();
         for a in self.world.attractors.iter_mut() {
             ui.horizontal(|ui| {
@@ -452,7 +733,7 @@ impl App {
         self.world.attractors.retain(|a| !remove_a.contains(&a.id));
 
         ui.separator();
-        ui.label(RichText::new("Fluids").strong());
+        ui.label(egui::RichText::new("Fluids").strong());
         let mut remove_f = Vec::new();
         for f in &self.world.fluids {
             ui.horizontal(|ui| {
@@ -465,13 +746,12 @@ impl App {
         self.world.fluids.retain(|f| !remove_f.contains(&f.id));
     }
 
-    fn optics_tab(&mut self, ui: &mut egui::Ui) {
+    fn optics_content(&mut self, ui: &mut egui::Ui) {
         ui.heading("Optics");
-        ui.label("Use Laser / Mirror / Lens in the left dock, then click in the scene.");
-        ui.label("Rays are traced every frame, including reflections and refraction.");
+        ui.label("Use Laser / Mirror / Lens in the left dock, then click in the world. Rays trace every frame.");
 
         ui.separator();
-        ui.label(RichText::new("Emitters").strong());
+        ui.label(egui::RichText::new("Emitters").strong());
         let mut remove_e = Vec::new();
         for e in self.world.emitters.iter_mut() {
             ui.horizontal(|ui| {
@@ -486,7 +766,7 @@ impl App {
         self.world.emitters.retain(|e| !remove_e.contains(&e.id));
 
         ui.separator();
-        ui.label(RichText::new("Mirrors & Lenses").strong());
+        ui.label(egui::RichText::new("Mirrors & Lenses").strong());
         let mut remove_o = Vec::new();
         for o in self.world.optics.iter_mut() {
             ui.horizontal(|ui| {
@@ -506,23 +786,25 @@ impl App {
         self.world.optics.retain(|o| !remove_o.contains(&o.id));
     }
 
-    // ---- Telemetry bottom panel ------------------------------------------
+    // ------------------------------------------------------------------
+    // Telemetry window
+    // ------------------------------------------------------------------
 
-    fn telemetry_panel(&mut self, ctx: &egui::Context) {
-        if !self.ui.show_telemetry {
-            return;
-        }
-        egui::TopBottomPanel::bottom("telemetry")
-            .default_height(230.0)
+    fn telemetry_window(&mut self, ctx: &egui::Context) {
+        let mut open = self.ui.show_telemetry;
+        egui::Window::new("Telemetry")
+            .open(&mut open)
+            .default_width(760.0)
+            .default_height(280.0)
             .resizable(true)
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("Telemetry").strong());
                     ui.checkbox(&mut self.ui.plot_energy, "Energy");
                     ui.checkbox(&mut self.ui.plot_velocity, "Velocity");
                     ui.checkbox(&mut self.ui.plot_position, "Position");
                     ui.checkbox(&mut self.ui.plot_momentum, "Momentum");
                 });
+                ui.separator();
                 egui::ScrollArea::horizontal().show(ui, |ui| {
                     ui.horizontal(|ui| {
                         if self.ui.plot_energy {
@@ -540,47 +822,38 @@ impl App {
                     });
                 });
             });
+        self.ui.show_telemetry = open;
     }
 
     fn energy_plot(&mut self, ui: &mut egui::Ui) {
-        // Prefer the selected body's energy; otherwise whole-world energy.
         if let Some(id) = self.selected
             && let Some(tel) = self.world.telemetry.get(id)
         {
-            let samples: Vec<_> = tel.samples.iter().copied().collect();
-            if samples.is_empty() {
-                return;
+            let s: Vec<_> = tel.samples.iter().copied().collect();
+            if !s.is_empty() {
+                return plot_series(
+                    ui,
+                    "body_energy",
+                    "Body energy (J)",
+                    &[
+                        ("Kinetic", C_GREEN, s.iter().map(|x| [x.t, x.kinetic]).collect()),
+                        ("Potential", C_YELLOW, s.iter().map(|x| [x.t, x.potential]).collect()),
+                        ("Total", C_WHITE, s.iter().map(|x| [x.t, x.total]).collect()),
+                    ],
+                );
             }
-            let ke: PlotPoints = samples.iter().map(|s| [s.t, s.kinetic]).collect();
-            let pe: PlotPoints = samples.iter().map(|s| [s.t, s.potential]).collect();
-            let tot: PlotPoints = samples.iter().map(|s| [s.t, s.total]).collect();
-            Plot::new("body_energy")
-                .width(360.0)
-                .height(170.0)
-                .show(ui, |p| {
-                    p.line(Line::new("Kinetic", ke).color(Color32::from_rgb(90, 220, 130)));
-                    p.line(Line::new("Potential", pe).color(Color32::from_rgb(240, 200, 90)));
-                    p.line(Line::new("Total", tot).color(Color32::from_rgb(235, 235, 245)));
-                });
-            return;
         }
-
         let g: Vec<_> = self.world.telemetry.global.iter().copied().collect();
-        if g.is_empty() {
-            ui.label("Collecting energy samples…");
-            return;
-        }
-        let ke: PlotPoints = g.iter().map(|s| [s.t, s.kinetic]).collect();
-        let pe: PlotPoints = g.iter().map(|s| [s.t, s.potential]).collect();
-        let tot: PlotPoints = g.iter().map(|s| [s.t, s.total]).collect();
-        Plot::new("global_energy")
-            .width(360.0)
-            .height(170.0)
-            .show(ui, |p| {
-                p.line(Line::new("Kinetic", ke).color(Color32::from_rgb(90, 220, 130)));
-                p.line(Line::new("Potential", pe).color(Color32::from_rgb(240, 200, 90)));
-                p.line(Line::new("Total", tot).color(Color32::from_rgb(235, 235, 245)));
-            });
+        plot_series(
+            ui,
+            "global_energy",
+            "World energy (J)",
+            &[
+                ("Kinetic", C_GREEN, g.iter().map(|x| [x.t, x.kinetic]).collect()),
+                ("Potential", C_YELLOW, g.iter().map(|x| [x.t, x.potential]).collect()),
+                ("Total", C_WHITE, g.iter().map(|x| [x.t, x.total]).collect()),
+            ],
+        );
     }
 
     fn selected_samples(&self) -> Option<Vec<phun3d_core::BodySample>> {
@@ -591,114 +864,66 @@ impl App {
 
     fn velocity_plot(&mut self, ui: &mut egui::Ui) {
         let Some(s) = self.selected_samples() else {
-            ui.label("Velocity: select a body");
+            plot_hint(ui, "Velocity: select a body");
             return;
         };
-        let vx: PlotPoints = s.iter().map(|x| [x.t, x.velocity[0]]).collect();
-        let vy: PlotPoints = s.iter().map(|x| [x.t, x.velocity[1]]).collect();
-        let vz: PlotPoints = s.iter().map(|x| [x.t, x.velocity[2]]).collect();
-        let sp: PlotPoints = s.iter().map(|x| [x.t, x.speed]).collect();
-        Plot::new("velocity")
-            .width(360.0)
-            .height(170.0)
-            .show(ui, |p| {
-                p.line(Line::new("vx", vx).color(Color32::from_rgb(240, 90, 90)));
-                p.line(Line::new("vy", vy).color(Color32::from_rgb(90, 220, 120)));
-                p.line(Line::new("vz", vz).color(Color32::from_rgb(90, 140, 240)));
-                p.line(Line::new("|v|", sp).color(Color32::from_rgb(240, 240, 240)));
-            });
+        plot_series(
+            ui,
+            "velocity",
+            "Velocity (m/s)",
+            &[
+                ("vx", C_RED, s.iter().map(|x| [x.t, x.velocity[0]]).collect()),
+                ("vy", C_GREEN, s.iter().map(|x| [x.t, x.velocity[1]]).collect()),
+                ("vz", C_BLUE, s.iter().map(|x| [x.t, x.velocity[2]]).collect()),
+                ("|v|", C_WHITE, s.iter().map(|x| [x.t, x.speed]).collect()),
+            ],
+        );
     }
 
     fn position_plot(&mut self, ui: &mut egui::Ui) {
         let Some(s) = self.selected_samples() else {
-            ui.label("Position: select a body");
+            plot_hint(ui, "Position: select a body");
             return;
         };
-        let px: PlotPoints = s.iter().map(|x| [x.t, x.position[0]]).collect();
-        let py: PlotPoints = s.iter().map(|x| [x.t, x.position[1]]).collect();
-        let pz: PlotPoints = s.iter().map(|x| [x.t, x.position[2]]).collect();
-        Plot::new("position")
-            .width(360.0)
-            .height(170.0)
-            .show(ui, |p| {
-                p.line(Line::new("x", px).color(Color32::from_rgb(240, 90, 90)));
-                p.line(Line::new("y", py).color(Color32::from_rgb(90, 220, 120)));
-                p.line(Line::new("z", pz).color(Color32::from_rgb(90, 140, 240)));
-            });
+        plot_series(
+            ui,
+            "position",
+            "Position (m)",
+            &[
+                ("x", C_RED, s.iter().map(|x| [x.t, x.position[0]]).collect()),
+                ("y", C_GREEN, s.iter().map(|x| [x.t, x.position[1]]).collect()),
+                ("z", C_BLUE, s.iter().map(|x| [x.t, x.position[2]]).collect()),
+            ],
+        );
     }
 
     fn momentum_plot(&mut self, ui: &mut egui::Ui) {
         let Some(s) = self.selected_samples() else {
-            ui.label("Momentum: select a body");
+            plot_hint(ui, "Momentum: select a body");
             return;
         };
-        let mx: PlotPoints = s.iter().map(|x| [x.t, x.momentum[0]]).collect();
-        let my: PlotPoints = s.iter().map(|x| [x.t, x.momentum[1]]).collect();
-        let mz: PlotPoints = s.iter().map(|x| [x.t, x.momentum[2]]).collect();
-        Plot::new("momentum")
-            .width(360.0)
-            .height(170.0)
-            .show(ui, |p| {
-                p.line(Line::new("px", mx).color(Color32::from_rgb(240, 90, 90)));
-                p.line(Line::new("py", my).color(Color32::from_rgb(90, 220, 120)));
-                p.line(Line::new("pz", mz).color(Color32::from_rgb(90, 140, 240)));
-            });
+        plot_series(
+            ui,
+            "momentum",
+            "Momentum (kg·m/s)",
+            &[
+                ("px", C_RED, s.iter().map(|x| [x.t, x.momentum[0]]).collect()),
+                ("py", C_GREEN, s.iter().map(|x| [x.t, x.momentum[1]]).collect()),
+                ("pz", C_BLUE, s.iter().map(|x| [x.t, x.momentum[2]]).collect()),
+            ],
+        );
     }
 
-    // ---- Status bar + central HUD ----------------------------------------
-
-    fn status_bar(&mut self, ctx: &egui::Context) {
-        egui::TopBottomPanel::bottom("status_bar")
-            .exact_height(22.0)
-            .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(format!("● {}", self.ui.tool.label())).size(12.0));
-                    ui.separator();
-                    ui.label(
-                        RichText::new(if self.status_timer > 0.0 {
-                            self.status.clone()
-                        } else {
-                            "Left: use tool · Right-drag: orbit · Middle/Shift+Right: pan · Wheel: zoom"
-                                .to_string()
-                        })
-                        .size(12.0),
-                    );
-                });
-            });
-    }
-
-    // ---- Modals -----------------------------------------------------------
-
-    fn template_window(&mut self, ctx: &egui::Context) {
-        egui::Window::new("Choose a Starter Template")
-            .collapsible(false)
-            .resizable(false)
-            .default_width(520.0)
-            .show(ctx, |ui| {
-                ui.label("Jump into a prebuilt scene, or start from the Earth sandbox and remix it.");
-                ui.add_space(6.0);
-                for kind in TemplateKind::ALL {
-                    egui::Frame::group(ui.style()).show(ui, |ui| {
-                        ui.set_width(480.0);
-                        ui.horizontal(|ui| {
-                            ui.heading(kind.title());
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui.button("Launch").clicked() {
-                                    self.select_template(kind);
-                                }
-                            });
-                        });
-                        ui.label(kind.description());
-                    });
-                    ui.add_space(4.0);
-                }
-            });
-    }
+    // ------------------------------------------------------------------
+    // JSON + Help windows
+    // ------------------------------------------------------------------
 
     fn json_window(&mut self, ctx: &egui::Context) {
+        let mut open = self.ui.show_json;
         egui::Window::new("Scene JSON (.phun3d)")
-            .default_width(560.0)
-            .default_height(420.0)
+            .open(&mut open)
+            .default_width(600.0)
+            .default_height(460.0)
             .show(ctx, |ui| {
                 ui.label("Human-readable scene data. Copy to share, or paste a scene and Apply.");
                 ui.horizontal(|ui| {
@@ -716,29 +941,108 @@ impl App {
                     ui.add(
                         egui::TextEdit::multiline(&mut self.json_text)
                             .font(egui::TextStyle::Monospace)
-                            .desired_width(520.0)
+                            .desired_width(540.0)
                             .desired_rows(18),
                     );
                 });
             });
+        self.ui.show_json = open;
     }
 
     fn help_window(&mut self, ctx: &egui::Context) {
-        egui::Window::new("Controls & Physics")
-            .default_width(460.0)
+        let mut open = self.ui.show_help;
+        egui::Window::new("Help — Phun3D")
+            .open(&mut open)
+            .default_width(520.0)
             .show(ctx, |ui| {
                 ui.heading("Camera");
-                ui.label("Right-drag or middle-drag: orbit · Shift+right-drag or middle-drag: pan · Wheel: zoom · F: frame selected");
+                ui.label("Right-drag or middle-drag: orbit · Shift+right-drag / middle-drag: pan · Wheel: zoom · F: frame selected");
+                ui.add_space(4.0);
                 ui.heading("Objects");
-                ui.label("Select tool: click a body to select, drag to grab with a spring tether. Ctrl+click to multi-select.");
-                ui.label("Box/Sphere/Cylinder/Gear: click in the world to spawn. Polygon: click ground points, Enter to extrude. Brush: drag a freehand stroke. Rope/Chain: drag from anchor to end.");
-                ui.label("Move/Rotate/Scale tools: drag the RGB gizmo handles. Ctrl+D clone · Delete remove · Space play/pause.");
-                ui.heading("Physics");
-                ui.label("f64 SI units, fixed 1/240 s sub-steps, symplectic Euler + impulse constraints, parry GJK/EPA contacts. Tune gravity, friction, restitution, density and damping in the World/Body tabs.");
-                ui.label("Energy, velocity, position and momentum graphs verify behaviour; enable vector overlays to see forces and components.");
+                ui.label("Select: click a body, drag to grab with a spring tether, Ctrl+click to multi-select.");
+                ui.label("Box/Sphere/Cylinder/Gear: click to place. Polygon: click points, Enter to extrude. Brush: drag a stroke. Rope/Chain: drag from anchor to end.");
+                ui.label("Move/Rotate/Scale: drag the RGB gizmo handles. Slice X/Z cuts boxes and polygon/gear profiles. Ctrl+D clone · Delete remove · Space pause.");
+                ui.add_space(4.0);
+                ui.heading("Simulation");
+                ui.label("f64 SI units, fixed 1/240 s sub-steps, symplectic Euler + impulse constraints, parry GJK/EPA contacts. Tune gravity, friction, restitution, density and damping in World / Body.");
+                ui.label("Enable vector overlays and telemetry graphs to inspect energy and motion.");
                 if ui.button("Close").clicked() {
                     self.ui.show_help = false;
                 }
             });
+        self.ui.show_help = open;
     }
+}
+
+// ----------------------------------------------------------------------
+// Small helpers
+// ----------------------------------------------------------------------
+
+const C_RED: Color32 = Color32::from_rgb(240, 96, 96);
+const C_GREEN: Color32 = Color32::from_rgb(96, 220, 130);
+const C_BLUE: Color32 = Color32::from_rgb(96, 150, 245);
+const C_YELLOW: Color32 = Color32::from_rgb(245, 205, 90);
+const C_WHITE: Color32 = Color32::from_rgb(238, 240, 248);
+
+fn hint(text: &str) -> egui::RichText {
+    egui::RichText::new(text).size(11.5).color(icons::ICON_DIM)
+}
+
+fn transport_sep(ui: &mut egui::Ui) {
+    ui.add_space(4.0);
+    ui.separator();
+    ui.add_space(4.0);
+}
+
+fn panel_frame() -> egui::Frame {
+    egui::Frame::NONE
+        .fill(icons::PANEL_BG)
+        .rounding(10.0)
+        .stroke(Stroke::new(1.0, icons::PANEL_STROKE))
+        .inner_margin(egui::Margin::same(7))
+        .shadow(egui::epaint::Shadow {
+            offset: Vec2::new(0.0, 3.0),
+            blur: 14.0,
+            spread: 0.0,
+            color: Color32::from_black_alpha(90),
+        })
+}
+
+fn apply_theme(ctx: &egui::Context) {
+    let mut v = egui::Visuals::dark();
+    v.panel_fill = icons::PANEL_BG;
+    v.window_fill = icons::PANEL_BG;
+    v.extreme_bg_color = Color32::from_rgb(28, 31, 40);
+    v.faint_bg_color = icons::PANEL_BG_SOFT;
+    v.code_bg_color = Color32::from_rgb(30, 33, 42);
+    v.window_rounding = egui::Rounding::same(10.0);
+    v.window_stroke = Stroke::new(1.0, icons::PANEL_STROKE);
+    v.widgets.noninteractive.bg_fill = icons::PANEL_BG;
+    v.widgets.inactive.bg_fill = icons::PANEL_BG_SOFT;
+    v.widgets.inactive.fg_stroke = Stroke::new(1.0, icons::ICON);
+    v.widgets.hovered.bg_fill = Color32::from_rgb(66, 73, 90);
+    v.widgets.active.bg_fill = Color32::from_rgb(78, 88, 108);
+    v.selection.bg_fill = Color32::from_rgba_premultiplied(126, 214, 96, 90);
+    ctx.set_visuals(v);
+}
+
+fn plot_hint(ui: &mut egui::Ui, text: &str) {
+    ui.label(egui::RichText::new(text).size(12.0).color(icons::ICON_DIM));
+}
+
+fn plot_series(
+    ui: &mut egui::Ui,
+    id: &str,
+    title: &str,
+    series: &[(&str, Color32, Vec<[f64; 2]>)],
+) {
+    Plot::new(id)
+        .width(340.0)
+        .height(180.0)
+        .show(ui, |p| {
+            for (name, color, pts) in series {
+                p.line(Line::new(*name, PlotPoints::from(pts.clone())).color(*color));
+            }
+        });
+    let _ = title;
 }

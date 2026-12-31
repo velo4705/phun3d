@@ -27,6 +27,8 @@ impl App {
             self.multi.clear();
             self.selected = Some(id);
         }
+        // Reveal the floating inspector when the user picks something.
+        self.ui.show_inspector = true;
     }
 
     pub(super) fn delete_selected(&mut self) {
