@@ -6,12 +6,12 @@
 Phun3D is an **open-source multiphysics sandbox** written in Rust + WGPU. Inspired by Algodoo and Phun, we add a **third dimension** to introduce all of the three together: Length, Breadth and Height.
 This sandbox takes place in a **3D spatial canvas** (or a "baseplate"). Like Phun, you can tweak physics "**for fun**".
 
-> [!NOTE]
-> This is currently in **ALPHA**. The following screenshot will prove how the engine will look if seen, but not how the engine delivers in the correct way. There is no binary available **YET**, but you can try cloning this repository and running `run.sh` to check it out.
-
 <img src="media/alpha-ss.png" width="800" alt="Alpha Screenshot of Phun3D. Many cases need to be applied." />
 
 </div>
+
+> [!NOTE]
+> This is currently in **ALPHA**. The following screenshot will prove how the engine will look if seen, but not how the engine delivers in the correct way. There is no binary available **YET**, but you can try cloning this repository and running `run.sh` to check it out.
 
 ---
 
