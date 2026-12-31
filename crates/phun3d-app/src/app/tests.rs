@@ -117,6 +117,33 @@ fn move_gizmo_translates_body_along_axis() {
 }
 
 #[test]
+fn overlays_build_for_selected_moving_body_and_gizmo() {
+    let mut app = test_app();
+    app.ui.ov_velocity = true;
+    app.ui.ov_force = true;
+    app.ui.ov_momentum = true;
+    app.ui.ov_components = true;
+    app.ui.ov_angles = true;
+    app.ui.ov_trails = true;
+
+    // Let the sphere fall so velocity/force/arcs are all exercised.
+    for _ in 0..30 {
+        app.world.step(phun3d_core::FIXED_DT);
+    }
+    app.update_trails();
+
+    let lines = app.build_overlays();
+    assert!(!lines.is_empty(), "grid + vectors should produce lines");
+
+    // Exercise the gizmo drawing path for each transform tool.
+    for tool in [Tool::Move, Tool::Rotate, Tool::Scale] {
+        app.ui.tool = tool;
+        let gizmo_lines = app.build_overlays();
+        assert!(!gizmo_lines.is_empty());
+    }
+}
+
+#[test]
 fn slice_action_replaces_body_with_two_pieces() {
     let mut app = test_app();
     // Replace the sphere with a sliceable box.

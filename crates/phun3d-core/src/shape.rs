@@ -252,7 +252,7 @@ fn extrusion_compound(polygon: &[[f64; 2]], height: f64) -> SharedShape {
     }
 
     if parts.len() == 1 {
-        return parts.pop().expect("one part").1;
+        return parts.remove(0).1;
     }
     SharedShape::compound(parts)
 }
@@ -282,7 +282,7 @@ fn brush_compound(points: &[Vec3], radius: f64) -> SharedShape {
     if parts.is_empty() {
         SharedShape::ball(r)
     } else if parts.len() == 1 {
-        parts.pop().expect("one part").1
+        parts.remove(0).1
     } else {
         SharedShape::compound(parts)
     }

@@ -5,7 +5,7 @@ use egui_plot::{Line, Plot, PlotPoints};
 
 use phun3d_core::math::Vec3;
 use phun3d_core::templates::TemplateKind;
-use phun3d_core::FIXED_DT;
+use phun3d_core::{ShapeKind, FIXED_DT};
 
 use super::{App, RightTab, Tool};
 
@@ -326,6 +326,48 @@ impl App {
             body.linvel.norm(),
             body.angvel.norm()
         ));
+
+        ui.separator();
+        ui.heading("Shape Parameters");
+        let mut shape = body.shape.clone();
+        let mut shape_changed = false;
+        match &mut shape {
+            ShapeKind::Box { hx, hy, hz } => {
+                shape_changed |= ui.add(egui::Slider::new(hx, 0.05..=8.0).text("half X")).changed();
+                shape_changed |= ui.add(egui::Slider::new(hy, 0.05..=8.0).text("half Y")).changed();
+                shape_changed |= ui.add(egui::Slider::new(hz, 0.05..=8.0).text("half Z")).changed();
+            }
+            ShapeKind::Sphere { radius } => {
+                shape_changed |= ui.add(egui::Slider::new(radius, 0.05..=6.0).text("radius")).changed();
+            }
+            ShapeKind::Cylinder { half_height, radius } => {
+                shape_changed |= ui.add(egui::Slider::new(radius, 0.05..=6.0).text("radius")).changed();
+                shape_changed |= ui.add(egui::Slider::new(half_height, 0.05..=6.0).text("half height")).changed();
+            }
+            ShapeKind::Gear { teeth, root_radius, tip_radius, thickness } => {
+                shape_changed |= ui.add(egui::Slider::new(teeth, 3..=64).text("teeth")).changed();
+                shape_changed |= ui.add(egui::Slider::new(root_radius, 0.05..=4.0).text("root radius")).changed();
+                shape_changed |= ui.add(egui::Slider::new(tip_radius, 0.06..=4.5).text("tip radius")).changed();
+                shape_changed |= ui.add(egui::Slider::new(thickness, 0.02..=2.0).text("thickness")).changed();
+                // Keep tip larger than root and both positive.
+                if tip_radius <= root_radius {
+                    *tip_radius = *root_radius + 0.02;
+                }
+            }
+            ShapeKind::ExtrudedPolygon { height, .. } => {
+                shape_changed |= ui.add(egui::Slider::new(height, 0.05..=8.0).text("extrude height")).changed();
+                ui.label("Profile points can be re-sketch with the Polygon tool.");
+            }
+            ShapeKind::Plane { .. } => {
+                ui.label("Infinite plane (orientation via Rotate gizmo).");
+            }
+            ShapeKind::Brush { radius, .. } => {
+                shape_changed |= ui.add(egui::Slider::new(radius, 0.01..=0.5).text("stroke radius")).changed();
+            }
+        }
+        if shape_changed {
+            body.set_shape(shape);
+        }
 
         ui.separator();
         ui.heading("Material");

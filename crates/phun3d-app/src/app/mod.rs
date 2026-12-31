@@ -240,6 +240,8 @@ pub struct App {
     status: String,
     status_timer: f32,
     json_text: String,
+    /// One-shot QA/screenshot auto-selection has run (env-gated).
+    qa_select_done: bool,
 }
 
 impl App {
@@ -280,6 +282,7 @@ impl App {
             status: String::from("Welcome to Phun3D — pick a template to begin."),
             status_timer: 6.0,
             json_text: String::new(),
+            qa_select_done: false,
         }
     }
 

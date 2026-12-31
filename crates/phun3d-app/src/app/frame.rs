@@ -17,6 +17,7 @@ impl App {
         // Fixed-step physics (independent of frame rate).
         self.step_simulation(dt);
         self.update_trails();
+        self.maybe_qa_select();
 
         // ---- egui layout --------------------------------------------------
         let raw_input = self
@@ -137,6 +138,38 @@ impl App {
 
         for id in &full_output.textures_delta.free {
             egui_renderer.free_texture(id);
+        }
+    }
+
+    /// Env-gated QA helper: auto-select the fastest body and open the Body tab.
+    pub(super) fn maybe_qa_select(&mut self) {
+        if self.qa_select_done || std::env::var("PHUN3D_QA_SELECT").is_err() {
+            return;
+        }
+        if self.world.time < 2.0 {
+            return;
+        }
+        self.qa_select_done = true;
+        let fastest = self
+            .world
+            .bodies
+            .iter()
+            .filter(|b| b.dynamic)
+            .max_by(|a, b| {
+                a.linvel
+                    .norm()
+                    .partial_cmp(&b.linvel.norm())
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+            .map(|b| b.id);
+        if let Some(id) = fastest {
+            self.selected = Some(id);
+            self.multi.clear();
+            self.ui.right_tab = super::RightTab::Body;
+            self.ui.ov_velocity = true;
+            self.ui.ov_force = true;
+            self.ui.ov_components = true;
+            self.ui.ov_angles = true;
         }
     }
 }
