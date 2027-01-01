@@ -395,7 +395,7 @@ pub fn paint(p: &Painter, rect: Rect, icon: Icon, fg: Color32) {
             rrect((8.0, 13.0), (16.0, 18.0), PANEL_BG);
         }
         Icon::Folder => {
-            let body = [m(3.0, 8.0), m(9.0, 8.0), m(11.0, 10.0), m(21.0, 10.0), m(21.0, 19.0), m(3.0, 19.0)];
+            let body = vec![m(3.0, 8.0), m(9.0, 8.0), m(11.0, 10.0), m(21.0, 10.0), m(21.0, 19.0), m(3.0, 19.0)];
             p.add(egui::Shape::convex_polygon(body, fg, Stroke::NONE));
             rrect((3.0, 6.0), (10.0, 9.0), fg);
         }

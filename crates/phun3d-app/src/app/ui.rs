@@ -325,7 +325,9 @@ impl App {
                 ui.add(egui::Slider::new(&mut self.ui.poly_height, 0.1..=6.0).text("extrude"));
                 ui.label(hint("Click ground points, then Enter to extrude · Esc cancels."));
             }
-            Tool::Brush => ui.label(hint("Drag a freehand stroke; release to solidify.")),
+            Tool::Brush => {
+                ui.label(hint("Drag a freehand stroke; release to solidify."));
+            }
             Tool::Rope | Tool::Chain => {
                 ui.label(hint("Drag from the anchor point to the end point."));
             }
@@ -339,8 +341,12 @@ impl App {
             Tool::Laser | Tool::Mirror | Tool::Lens => {
                 ui.label(hint("Click in the world to place the optical element."));
             }
-            Tool::Fluid => ui.label(hint("Click to spawn a block of 125 SPH particles.")),
-            Tool::Attractor => ui.label(hint("Click to place a gravity / magnetic attractor.")),
+            Tool::Fluid => {
+                ui.label(hint("Click to spawn a block of 125 SPH particles."));
+            }
+            Tool::Attractor => {
+                ui.label(hint("Click to place a gravity / magnetic attractor."));
+            }
         }
     }
 
@@ -998,14 +1004,8 @@ fn panel_frame() -> egui::Frame {
     egui::Frame::NONE
         .fill(icons::PANEL_BG)
         .rounding(10.0)
-        .stroke(Stroke::new(1.0, icons::PANEL_STROKE))
+        .stroke(Stroke::new(1.0_f32, icons::PANEL_STROKE))
         .inner_margin(egui::Margin::same(7))
-        .shadow(egui::epaint::Shadow {
-            offset: Vec2::new(0.0, 3.0),
-            blur: 14.0,
-            spread: 0.0,
-            color: Color32::from_black_alpha(90),
-        })
 }
 
 fn apply_theme(ctx: &egui::Context) {
@@ -1015,14 +1015,15 @@ fn apply_theme(ctx: &egui::Context) {
     v.extreme_bg_color = Color32::from_rgb(28, 31, 40);
     v.faint_bg_color = icons::PANEL_BG_SOFT;
     v.code_bg_color = Color32::from_rgb(30, 33, 42);
-    v.window_rounding = egui::Rounding::same(10.0);
-    v.window_stroke = Stroke::new(1.0, icons::PANEL_STROKE);
-    v.widgets.noninteractive.bg_fill = icons::PANEL_BG;
-    v.widgets.inactive.bg_fill = icons::PANEL_BG_SOFT;
-    v.widgets.inactive.fg_stroke = Stroke::new(1.0, icons::ICON);
-    v.widgets.hovered.bg_fill = Color32::from_rgb(66, 73, 90);
-    v.widgets.active.bg_fill = Color32::from_rgb(78, 88, 108);
-    v.selection.bg_fill = Color32::from_rgba_premultiplied(126, 214, 96, 90);
+    v.widgets.noninteractive.bg_fill = Color32::from_rgb(66, 72, 88);
+    v.widgets.inactive.bg_fill = Color32::from_rgb(150, 158, 176);
+    v.widgets.inactive.weak_bg_fill = Color32::from_rgb(74, 81, 98);
+    v.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, Color32::from_rgb(238, 241, 248));
+    v.widgets.hovered.bg_fill = Color32::from_rgb(176, 184, 202);
+    v.widgets.hovered.fg_stroke = Stroke::new(1.2_f32, Color32::WHITE);
+    v.widgets.active.bg_fill = icons::ACCENT_DARK;
+    v.widgets.active.fg_stroke = Stroke::new(1.2_f32, Color32::WHITE);
+    v.selection.bg_fill = Color32::from_rgba_premultiplied(126, 214, 96, 110);
     ctx.set_visuals(v);
 }
 
