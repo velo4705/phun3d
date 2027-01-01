@@ -111,19 +111,19 @@ impl App {
                         ui.menu_button("File", |ui| {
                             if ui.button("New / Templates…").clicked() {
                                 self.ui.show_templates = true;
-                                ui.close_menu();
+                                ui.close();
                             }
                             if ui.button("Save scene").clicked() {
                                 self.save_scene();
-                                ui.close_menu();
+                                ui.close();
                             }
                             if ui.button("Load quicksave").clicked() {
                                 self.load_scene();
-                                ui.close_menu();
+                                ui.close();
                             }
                             if ui.button("Export / Import JSON…").clicked() {
                                 self.export_json();
-                                ui.close_menu();
+                                ui.close();
                             }
                             ui.separator();
                             if ui.button("Quit").clicked() {
@@ -207,7 +207,7 @@ impl App {
                                             ui,
                                             tool_icon(*tool),
                                             self.ui.tool == *tool,
-                                            tool.label(),
+                                            &format!("{}  [{}]", tool.label(), tool.shortcut()),
                                         );
                                         if resp.clicked() {
                                             self.ui.tool = *tool;
@@ -355,7 +355,7 @@ impl App {
     // ------------------------------------------------------------------
 
     fn scale_ruler(&self, ctx: &egui::Context) {
-        let rect = ctx.screen_rect();
+        let rect = ctx.viewport_rect();
         let ppm = self.meters_per_pixel(rect.height());
         if !ppm.is_finite() || ppm <= 0.0 {
             return;
@@ -381,9 +381,9 @@ impl App {
         let x_right = rect.right() - 40.0;
         let x_left = x_right - bar_px;
         let col = Color32::from_rgba_premultiplied(235, 238, 245, 220);
-        painter.line_segment([Pos2::new(x_left, y), Pos2::new(x_right, y)], Stroke::new(1.6, col));
-        painter.line_segment([Pos2::new(x_left, y - 5.0), Pos2::new(x_left, y + 5.0)], Stroke::new(1.6, col));
-        painter.line_segment([Pos2::new(x_right, y - 5.0), Pos2::new(x_right, y + 5.0)], Stroke::new(1.6, col));
+        painter.line_segment([Pos2::new(x_left, y), Pos2::new(x_right, y)], Stroke::new(1.6_f32, col));
+        painter.line_segment([Pos2::new(x_left, y - 5.0), Pos2::new(x_left, y + 5.0)], Stroke::new(1.6_f32, col));
+        painter.line_segment([Pos2::new(x_right, y - 5.0), Pos2::new(x_right, y + 5.0)], Stroke::new(1.6_f32, col));
         let label = if bar_m >= 1.0 {
             format!("{bar_m:.0} m")
         } else {
@@ -420,7 +420,9 @@ impl App {
                 ui.label("Jump into a prebuilt scene, or start from the Earth sandbox and remix it.");
                 ui.add_space(6.0);
                 for kind in TemplateKind::ALL {
-                    egui::Frame::group(ui.style()).rounding(8.0).show(ui, |ui| {
+                    egui::Frame::group(ui.style())
+                        .corner_radius(egui::CornerRadius::same(8))
+                        .show(ui, |ui| {
                         ui.set_width(500.0);
                         ui.horizontal(|ui| {
                             ui.vertical(|ui| {
@@ -1003,7 +1005,7 @@ fn transport_sep(ui: &mut egui::Ui) {
 fn panel_frame() -> egui::Frame {
     egui::Frame::NONE
         .fill(icons::PANEL_BG)
-        .rounding(10.0)
+        .corner_radius(egui::CornerRadius::same(10))
         .stroke(Stroke::new(1.0_f32, icons::PANEL_STROKE))
         .inner_margin(egui::Margin::same(7))
 }

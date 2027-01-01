@@ -61,7 +61,6 @@ pub fn paint(p: &Painter, rect: Rect, icon: Icon, fg: Color32) {
     let c = rect.center();
     let w = Stroke::new((1.7 * s).max(1.2), fg);
     let w_thin = Stroke::new((1.2 * s).max(0.9), fg);
-    let fill = fg;
 
     // Map a 24×24 design point to screen.
     let m = |x: f32, y: f32| -> Pos2 { Pos2::new(c.x + (x - 12.0) * s, c.y + (y - 12.0) * s) };
@@ -411,7 +410,7 @@ pub fn icon_button(ui: &mut Ui, icon: Icon, selected: bool, tooltip: &str) -> Re
     if selected {
         let rr = CornerRadius::same(8);
         painter.rect_filled(rect.expand(1.0), rr, Color32::from_rgba_premultiplied(96, 170, 80, 46));
-        painter.rect_stroke(rect.expand(1.0), rr, Stroke::new(1.6, ACCENT), StrokeKind::Middle);
+        painter.rect_stroke(rect.expand(1.0), rr, Stroke::new(1.6_f32, ACCENT), StrokeKind::Middle);
     } else if resp.hovered() || resp.is_pointer_button_down_on() {
         painter.rect_filled(rect, CornerRadius::same(7), Color32::from_rgba_premultiplied(255, 255, 255, 22));
     }
