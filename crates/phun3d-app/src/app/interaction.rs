@@ -154,8 +154,10 @@ impl App {
             MouseButton::Left => {
                 self.left_orbit = None;
                 self.gizmo_drag = None;
-                // End of the S1 drag: accept the rectangle and enter S2.
-                self.commit_rectangle();
+                // First release accepts the S1 rectangle (enter S2);
+                // a second click's release confirms the S2 depth. This is
+                // ungated so the second click cannot be swallowed by egui.
+                self.release_box_gesture();
                 if self.world.grab.is_some() {
                     self.world.grab = None;
                 }
@@ -586,6 +588,19 @@ impl App {
                     ray_axis_closest(origin, dir, sd.rect_center, sd.normal);
                 sd.depth_signed = axis_s.clamp(-12.0, 12.0);
             }
+        }
+    }
+
+    /// Mouse-button release for the staged Box tool.
+    ///
+    /// Rect stage → accept the 2D rectangle and enter the depth stage.
+    /// Depth stage → the second click's release confirms the 3D box.
+    fn release_box_gesture(&mut self) {
+        let phase = self.shape_drag.as_ref().map(|s| s.phase);
+        match phase {
+            Some(BoxPhase::Rect) => self.commit_rectangle(),
+            Some(BoxPhase::Depth) => self.confirm_depth(),
+            None => {}
         }
     }
 

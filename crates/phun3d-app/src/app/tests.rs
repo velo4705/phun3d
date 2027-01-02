@@ -175,8 +175,9 @@ fn box_two_clicks_without_drag_use_defaults() {
     assert!(app.shape_drag.is_some(), "enters S2");
     assert_eq!(app.world.bodies.len(), before);
 
-    // Second click confirms with the default depth.
-    app.on_mouse_press(MouseButton::Left);
+    // Second click whose PRESS was swallowed by egui: its release is still
+    // handled and must confirm the box (regression for "second click does nothing").
+    app.on_mouse_release(MouseButton::Left);
     assert!(app.shape_drag.is_none());
     assert_eq!(app.world.bodies.len(), before + 1);
 }
