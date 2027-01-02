@@ -316,7 +316,7 @@ impl App {
             }
             Tool::Box => {
                 ui.add(egui::Slider::new(&mut self.ui.box_depth, 0.1..=6.0).text("depth (m)"));
-                ui.label(hint("1) Drag a small rectangle for length × height, release. 2) Move to set depth, then click to finish."));
+                ui.label(hint("Click a first corner, move (no hold), click the opposite corner for length × height. Then move and click for depth."));
             }
             Tool::Sphere | Tool::Cylinder | Tool::Plane => {
                 ui.add(egui::Slider::new(&mut self.ui.spawn_scale, 0.2..=5.0).text("size"));
@@ -438,10 +438,20 @@ impl App {
         let hy = sd.height * 0.5;
 
         // Length label on the bottom edge, height label on the right edge.
-        let len_anchor = sd.rect_center - sd.up * hy;
-        let h_anchor = sd.rect_center + sd.right * hx;
-        world_label(&painter, project(len_anchor), &format_len(sd.length));
-        world_label(&painter, project(h_anchor), &format_len(sd.height));
+        if sd.length > 0.03 {
+            world_label(
+                &painter,
+                project(sd.rect_center - sd.up * hy),
+                &format_len(sd.length),
+            );
+        }
+        if sd.height > 0.03 {
+            world_label(
+                &painter,
+                project(sd.rect_center + sd.right * hx),
+                &format_len(sd.height),
+            );
+        }
 
         if sd.phase == super::interaction::BoxPhase::Depth && sd.depth_signed.abs() > 0.04 {
             let front = sd.rect_center + sd.normal * sd.depth_signed;

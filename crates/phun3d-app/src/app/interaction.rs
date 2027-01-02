@@ -154,10 +154,7 @@ impl App {
             MouseButton::Left => {
                 self.left_orbit = None;
                 self.gizmo_drag = None;
-                // First release accepts the S1 rectangle (enter S2);
-                // a second click's release confirms the S2 depth. This is
-                // ungated so the second click cannot be swallowed by egui.
-                self.release_box_gesture();
+                // The Box tool advances on clicks (press), not on release.
                 if self.world.grab.is_some() {
                     self.world.grab = None;
                 }
@@ -308,15 +305,16 @@ impl App {
             }
 
             Tool::Box => {
-                // In S2 the next click confirms the extrusion.
-                if let Some(sd) = &self.shape_drag {
-                    if sd.phase == BoxPhase::Depth {
-                        self.confirm_depth();
-                        return;
-                    }
+                // Click-driven staged box (no click-and-hold):
+                //   idle  --click--> Rect (corner A set)
+                //   Rect  --click--> Depth (opposite corner B accepted)
+                //   Depth --click--> spawn 3D box
+                let phase = self.shape_drag.as_ref().map(|s| s.phase);
+                match phase {
+                    None => self.begin_shape_drag(origin, dir),
+                    Some(BoxPhase::Rect) => self.finish_rect_corner(origin, dir),
+                    Some(BoxPhase::Depth) => self.confirm_depth(),
                 }
-                // Otherwise start the S1 rectangle drag.
-                self.begin_shape_drag(origin, dir);
             }
 
             t if t.is_click_spawn() => {
@@ -539,13 +537,13 @@ impl App {
             right,
             up,
             normal,
-            rect_center: start + Vec3::new(0.0, 0.5, 0.0),
-            length: 1.0,
-            height: 1.0,
+            rect_center: start,
+            length: 0.0,
+            height: 0.0,
             depth_signed: 0.0,
             rotation: rot,
         });
-        self.set_status("S1: drag to size the 2D rectangle, release to accept.");
+        self.set_status("Move to size the rectangle, then click the opposite corner.");
     }
 
     /// Mouse move: resize the S1 rectangle, or set S2 extrusion depth.
@@ -553,74 +551,69 @@ impl App {
         let Some((origin, dir)) = self.pointer_ray() else {
             return;
         };
-        let Some(sd) = self.shape_drag.as_mut() else {
-            return;
-        };
-
-        match sd.phase {
-            BoxPhase::Rect => {
-                // Intersect the ray with the vertical rectangle plane.
-                let denom = dir.dot(&sd.normal);
-                if denom.abs() < 1e-6 {
+        let phase = self.shape_drag.as_ref().map(|s| s.phase);
+        match phase {
+            Some(BoxPhase::Rect) => self.update_rect(origin, dir),
+            Some(BoxPhase::Depth) => {
+                let Some(sd) = self.shape_drag.as_mut() else {
                     return;
-                }
-                let t = (sd.start - origin).dot(&sd.normal) / denom;
-                if t < 0.0 {
-                    return;
-                }
-                let cur = origin + dir * t;
-                let delta = cur - sd.start;
-                let du = delta.dot(&sd.right);
-                let dv = delta.dot(&sd.up);
-                let length = du.abs().clamp(0.05, 6.0);
-                let height = dv.abs().clamp(0.05, 6.0);
-                sd.length = length;
-                sd.height = height;
-                // Grow horizontally with the drag sign, upward from the anchor.
-                sd.rect_center =
-                    sd.start + sd.right * (du * 0.5) + sd.up * (height * 0.5);
-            }
-            BoxPhase::Depth => {
+                };
                 // "Point in any direction": closest point on the depth axis
-                // (the plane normal through the rectangle centre) gives a
-                // stable signed extrusion.
+                // (plane normal through the rectangle centre) is stable.
                 let (_, axis_s) =
                     ray_axis_closest(origin, dir, sd.rect_center, sd.normal);
                 sd.depth_signed = axis_s.clamp(-4.0, 4.0);
             }
-        }
-    }
-
-    /// Mouse-button release for the staged Box tool.
-    ///
-    /// Rect stage → accept the 2D rectangle and enter the depth stage.
-    /// Depth stage → the second click's release confirms the 3D box.
-    fn release_box_gesture(&mut self) {
-        let phase = self.shape_drag.as_ref().map(|s| s.phase);
-        match phase {
-            Some(BoxPhase::Rect) => self.commit_rectangle(),
-            Some(BoxPhase::Depth) => self.confirm_depth(),
             None => {}
         }
     }
 
-    /// Release after the S1 drag: accept the rectangle and enter S2.
-    fn commit_rectangle(&mut self) {
+    /// Project a ray onto the rectangle plane and update its corner size.
+    fn update_rect(&mut self, origin: Vec3, dir: Vec3) {
         let Some(sd) = self.shape_drag.as_mut() else {
             return;
         };
         if sd.phase != BoxPhase::Rect {
             return;
         }
-        // A near-zero drag (plain click) yields a sensible 1 m rectangle.
-        if sd.length < 0.12 && sd.height < 0.12 {
+        let denom = dir.dot(&sd.normal);
+        if denom.abs() < 1e-6 {
+            return;
+        }
+        let t = (sd.start - origin).dot(&sd.normal) / denom;
+        if t < 0.0 {
+            return;
+        }
+        let cur = origin + dir * t;
+        let delta = cur - sd.start;
+        let du = delta.dot(&sd.right);
+        let dv = delta.dot(&sd.up);
+        let length = du.abs().clamp(0.0, 6.0);
+        let height = dv.abs().clamp(0.0, 6.0);
+        sd.length = length;
+        sd.height = height;
+        // Grow horizontally with the cursor sign, upward from the anchor.
+        sd.rect_center = sd.start + sd.right * (du * 0.5) + sd.up * (height * 0.5);
+    }
+
+    /// Click on the opposite corner: finalize the rectangle and enter S2.
+    fn finish_rect_corner(&mut self, origin: Vec3, dir: Vec3) {
+        self.update_rect(origin, dir);
+        let Some(sd) = self.shape_drag.as_mut() else {
+            return;
+        };
+        if sd.phase != BoxPhase::Rect {
+            return;
+        }
+        // A degenerate second click (same spot) yields a sensible 1 m rect.
+        if sd.length < 0.06 || sd.height < 0.06 {
             sd.length = 1.0;
             sd.height = 1.0;
-            sd.rect_center = sd.start + sd.up * 0.5;
+            sd.rect_center = sd.start + sd.right * 0.5 + sd.up * 0.5;
         }
         sd.phase = BoxPhase::Depth;
         sd.depth_signed = 0.0;
-        self.set_status("S2: move to point the depth, then click to make the 3D box.");
+        self.set_status("Rectangle set — move to point depth, then click to finish.");
     }
 
     /// Second click (S2): confirm and spawn the full 3D box.
