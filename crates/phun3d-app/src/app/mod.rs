@@ -149,6 +149,8 @@ pub struct UiState {
     pub spawn_scale: f32,
     pub poly_height: f32,
     pub gear_teeth: u32,
+    /// Default extrusion depth (metres) for the Box tool's S2 stage.
+    pub box_depth: f32,
 
     // Vector overlay toggles.
     pub ov_velocity: bool,
@@ -182,6 +184,7 @@ impl Default for UiState {
             spawn_scale: 1.0,
             poly_height: 1.0,
             gear_teeth: 12,
+            box_depth: 1.0,
             ov_velocity: true,
             ov_force: false,
             ov_momentum: false,

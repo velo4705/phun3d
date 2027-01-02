@@ -315,8 +315,8 @@ impl App {
                 ui.label(egui::RichText::new(hint).size(11.5).color(icons::ICON_DIM));
             }
             Tool::Box => {
-                ui.add(egui::Slider::new(&mut self.ui.spawn_scale, 0.2..=5.0).text("depth"));
-                ui.label(hint("1) Drag to size the rectangle (length × height), release. 2) Move to point the depth, then click to finish."));
+                ui.add(egui::Slider::new(&mut self.ui.box_depth, 0.1..=6.0).text("depth (m)"));
+                ui.label(hint("1) Drag a small rectangle for length × height, release. 2) Move to set depth, then click to finish."));
             }
             Tool::Sphere | Tool::Cylinder | Tool::Plane => {
                 ui.add(egui::Slider::new(&mut self.ui.spawn_scale, 0.2..=5.0).text("size"));

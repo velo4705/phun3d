@@ -572,8 +572,8 @@ impl App {
                 let delta = cur - sd.start;
                 let du = delta.dot(&sd.right);
                 let dv = delta.dot(&sd.up);
-                let length = du.abs().clamp(0.05, 12.0);
-                let height = dv.abs().clamp(0.05, 12.0);
+                let length = du.abs().clamp(0.05, 6.0);
+                let height = dv.abs().clamp(0.05, 6.0);
                 sd.length = length;
                 sd.height = height;
                 // Grow horizontally with the drag sign, upward from the anchor.
@@ -586,7 +586,7 @@ impl App {
                 // stable signed extrusion.
                 let (_, axis_s) =
                     ray_axis_closest(origin, dir, sd.rect_center, sd.normal);
-                sd.depth_signed = axis_s.clamp(-12.0, 12.0);
+                sd.depth_signed = axis_s.clamp(-4.0, 4.0);
             }
         }
     }
@@ -629,10 +629,11 @@ impl App {
             return;
         };
         let depth = if sd.depth_signed.abs() < 0.05 {
-            (0.8 * self.ui.spawn_scale as f64).clamp(0.15, 4.0)
+            self.ui.box_depth as f64
         } else {
             sd.depth_signed
-        };
+        }
+        .clamp(0.05, 6.0);
 
         let center = sd.rect_center + sd.normal * (depth * 0.5);
         let shape = ShapeKind::Box {
