@@ -4,8 +4,8 @@
 //! the rendering crate when data is uploaded to GPU buffers.
 
 pub use nalgebra::{
-    Isometry3, Matrix3, Matrix4, Point3, Quaternion, Translation3, Unit, UnitQuaternion, Vector3,
-    Vector4,
+    Isometry3, Matrix3, Matrix4, Point3, Quaternion, Rotation3, Translation3, Unit,
+    UnitQuaternion, Vector3, Vector4,
 };
 
 /// 3D vector in metres / metres-per-second / newtons depending on context.

@@ -119,6 +119,29 @@ impl App {
             }
         }
 
+        // ---- Drag-to-size box preview ------------------------------------
+        if let Some(sd) = &self.shape_drag {
+            let mut corners = [Vec3::new(0.0, 0.0, 0.0); 8];
+            for (i, c) in corners.iter_mut().enumerate() {
+                let sx = if i & 1 == 0 { -1.0 } else { 1.0 };
+                let sy = if i & 2 == 0 { -1.0 } else { 1.0 };
+                let sz = if i & 4 == 0 { -1.0 } else { 1.0 };
+                *c = sd.center
+                    + sd.right * (sx * sd.half.x)
+                    + sd.up * (sy * sd.half.y)
+                    + sd.normal * (sz * sd.half.z);
+            }
+            let preview = [0.55_f32, 1.0, 0.45, 0.95];
+            for i in 0..8 {
+                for axis in 0..3 {
+                    let j = i ^ (1 << axis);
+                    if j > i {
+                        lines.segment(corners[i], corners[j], preview);
+                    }
+                }
+            }
+        }
+
         // ---- Polygon sketch preview --------------------------------------
         if !self.sketch.is_empty() {
             let pts: Vec<Vec3> = self

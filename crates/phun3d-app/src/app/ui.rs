@@ -5,7 +5,7 @@
 use egui::{Color32, Pos2, Stroke, Vec2};
 use egui_plot::{Line, Plot, PlotPoints};
 
-use phun3d_core::math::Vec3;
+use phun3d_core::math::{Matrix4, Vec3, Vector4};
 use phun3d_core::templates::TemplateKind;
 use phun3d_core::{ShapeKind, FIXED_DT};
 
@@ -75,6 +75,7 @@ impl App {
         self.transport_bar(ctx);
         self.tool_options_card(ctx);
         self.scale_ruler(ctx);
+        self.shape_drag_labels(ctx);
 
         if self.ui.show_templates {
             self.templates_window(ctx);
@@ -312,7 +313,11 @@ impl App {
                 };
                 ui.label(egui::RichText::new(hint).size(11.5).color(icons::ICON_DIM));
             }
-            Tool::Box | Tool::Sphere | Tool::Cylinder | Tool::Plane => {
+            Tool::Box => {
+                ui.add(egui::Slider::new(&mut self.ui.spawn_scale, 0.2..=5.0).text("depth"));
+                ui.label(hint("Click for a default box, or drag in the world to draw its width × height."));
+            }
+            Tool::Sphere | Tool::Cylinder | Tool::Plane => {
                 ui.add(egui::Slider::new(&mut self.ui.spawn_scale, 0.2..=5.0).text("size"));
                 ui.label(hint("Click in the world to place."));
             }
@@ -402,6 +407,40 @@ impl App {
         let dist = self.camera.distance.max(0.1);
         let visible_h = 2.0 * dist * (self.camera.fov_y * 0.5).tan();
         visible_h / viewport_height_px.max(1.0) as f64
+    }
+
+    /// Width / height readouts that follow the box being drag-sized.
+    fn shape_drag_labels(&self, ctx: &egui::Context) {
+        let Some(sd) = &self.shape_drag else {
+            return;
+        };
+        let rect = ctx.viewport_rect();
+        let aspect = rect.width() / rect.height().max(1.0);
+        let vp = self.camera.view_proj_array(aspect);
+        let m = Matrix4::from_column_slice(&vp);
+
+        let project = |p: Vec3| -> Option<Pos2> {
+            let v = m * Vector4::new(p.x as f32, p.y as f32, p.z as f32, 1.0);
+            if v.w <= 0.0 {
+                return None;
+            }
+            let nx = v.x / v.w;
+            let ny = v.y / v.w;
+            Some(Pos2::new(
+                rect.center().x + nx * rect.width() * 0.5,
+                rect.center().y - ny * rect.height() * 0.5,
+            ))
+        };
+
+        let width = sd.half.x * 2.0;
+        let height = sd.half.y * 2.0;
+        // Bottom edge midpoint (width) and right edge midpoint (height).
+        let width_anchor = sd.center - sd.up * sd.half.y;
+        let height_anchor = sd.center + sd.right * sd.half.x;
+
+        let painter = ctx.debug_painter();
+        world_label(&painter, project(width_anchor), &format!("{width:.2} m"));
+        world_label(&painter, project(height_anchor), &format!("{height:.2} m"));
     }
 
     // ------------------------------------------------------------------
@@ -994,6 +1033,21 @@ const C_WHITE: Color32 = Color32::from_rgb(238, 240, 248);
 
 fn hint(text: &str) -> egui::RichText {
     egui::RichText::new(text).size(11.5).color(icons::ICON_DIM)
+}
+
+/// Draw a centred, dark-backed world-space label at an optional screen point.
+fn world_label(painter: &egui::Painter, pos: Option<Pos2>, text: &str) {
+    let Some(pos) = pos else {
+        return;
+    };
+    let font = egui::FontId::proportional(13.0);
+    let color = Color32::WHITE;
+    let galley = painter.layout_no_wrap(text.to_string(), font, color);
+    let size = galley.size();
+    let min = pos - size * 0.5;
+    let rect = egui::Rect::from_min_size(min, size).expand(4.0);
+    painter.rect_filled(rect, egui::CornerRadius::same(5), Color32::from_rgba_premultiplied(18, 22, 30, 220));
+    painter.galley(min, galley, color);
 }
 
 fn transport_sep(ui: &mut egui::Ui) {

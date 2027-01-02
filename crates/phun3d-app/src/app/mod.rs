@@ -26,7 +26,7 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 use winit::window::{Window, WindowId, WindowLevel};
 
-use crate::app::interaction::{CameraDrag, GizmoDrag, Pointer};
+use crate::app::interaction::{CameraDrag, GizmoDrag, Pointer, ShapeDrag};
 
 /// The active creation / manipulation tool.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -224,6 +224,7 @@ pub struct App {
     camera_drag: Option<CameraDrag>,
     left_orbit: Option<(f32, f32)>,
     gizmo_drag: Option<GizmoDrag>,
+    shape_drag: Option<ShapeDrag>,
 
     // Polygon sketch (XZ ground points).
     sketch: Vec<[f64; 2]>,
@@ -273,6 +274,7 @@ impl App {
             camera_drag: None,
             left_orbit: None,
             gizmo_drag: None,
+            shape_drag: None,
             sketch: Vec::new(),
             sketch_hover: None,
             brush_points: Vec::new(),
@@ -529,6 +531,7 @@ impl App {
         self.rope_start = None;
         self.rope_current = None;
         self.gizmo_drag = None;
+        self.shape_drag = None;
         self.camera_drag = None;
         self.left_orbit = None;
         self.world.grab = None;

@@ -95,9 +95,60 @@ fn click_spawns_a_box_on_the_ground() {
     let before = app.world.bodies.len();
     aim(&mut app, Vec3::new(0.0, 0.0, 0.0));
     app.on_mouse_press(MouseButton::Left);
+    // A press without a drag is a click: release spawns the default box.
+    app.on_mouse_release(MouseButton::Left);
 
     assert_eq!(app.world.bodies.len(), before + 1);
     assert!(app.selected.is_some());
+}
+
+#[test]
+fn box_drag_creates_resized_box() {
+    let mut app = test_app();
+    app.ui.tool = Tool::Box;
+    let before = app.world.bodies.len();
+
+    // Press at the ground origin.
+    aim(&mut app, Vec3::new(0.0, 0.0, 0.0));
+    app.on_mouse_press(MouseButton::Left);
+    assert!(app.shape_drag.is_some(), "box drag should start");
+
+    // Drag to a point on the camera-facing drag plane.
+    let target = {
+        let sd = app.shape_drag.as_ref().unwrap();
+        sd.start + sd.right * 2.0 + sd.up * 1.4
+    };
+    aim(&mut app, target);
+    app.on_cursor_moved();
+    {
+        let sd = app.shape_drag.as_ref().unwrap();
+        assert!(sd.half.x > 0.8, "width half should grow: {}", sd.half.x);
+        assert!(sd.half.y > 0.5, "height half should grow: {}", sd.half.y);
+    }
+
+    app.on_mouse_release(MouseButton::Left);
+    assert!(app.shape_drag.is_none());
+    assert_eq!(app.world.bodies.len(), before + 1);
+
+    let new_body = app.world.bodies.last().unwrap();
+    match &new_body.shape {
+        ShapeKind::Box { hx, hy, .. } => {
+            assert!(*hx > 0.8 && *hy > 0.5, "box sized from drag: {hx} {hy}");
+        }
+        other => panic!("expected box, got {other:?}"),
+    }
+}
+
+#[test]
+fn box_click_without_drag_spawns_default() {
+    let mut app = test_app();
+    app.ui.tool = Tool::Box;
+    let before = app.world.bodies.len();
+    aim(&mut app, Vec3::new(0.0, 0.0, 0.0));
+    app.on_mouse_press(MouseButton::Left);
+    // Release immediately at the same point.
+    app.on_mouse_release(MouseButton::Left);
+    assert_eq!(app.world.bodies.len(), before + 1);
 }
 
 #[test]

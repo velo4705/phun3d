@@ -33,6 +33,24 @@ pub enum GizmoMode {
     Scale,
 }
 
+/// Active drag-to-size shape creation (box tool).
+#[derive(Clone, Debug)]
+pub struct ShapeDrag {
+    /// Ground anchor where the press began.
+    pub start: Vec3,
+    /// Current point on the camera-facing drag plane.
+    pub current: Vec3,
+    /// Plane basis: camera-right, world-up-ish, plane normal (toward camera).
+    pub right: Vec3,
+    pub up: Vec3,
+    pub normal: Vec3,
+    /// Box centre and local half-extents (x = width, y = height, z = depth).
+    pub center: Vec3,
+    pub half: Vec3,
+    /// Orientation whose local axes are (right, up, normal).
+    pub rotation: Quat,
+}
+
 /// Active gizmo drag state.
 #[derive(Clone, Debug)]
 pub struct GizmoDrag {
@@ -124,6 +142,9 @@ impl App {
             MouseButton::Left => {
                 self.left_orbit = None;
                 self.gizmo_drag = None;
+                if self.shape_drag.is_some() {
+                    self.finish_shape_drag();
+                }
                 if self.world.grab.is_some() {
                     self.world.grab = None;
                 }
@@ -169,6 +190,11 @@ impl App {
 
         if self.gizmo_drag.is_some() {
             self.update_gizmo();
+            return;
+        }
+
+        if self.shape_drag.is_some() {
+            self.update_shape_drag();
             return;
         }
 
@@ -266,6 +292,12 @@ impl App {
                     // Empty-space left drag orbits the camera.
                     self.left_orbit = Some((self.pointer.x, self.pointer.y));
                 }
+            }
+
+            Tool::Box => {
+                // Press-drag-release draws a resized box; a plain click
+                // falls back to a default-sized box on release.
+                self.begin_shape_drag(origin, dir);
             }
 
             t if t.is_click_spawn() => {
@@ -449,6 +481,119 @@ impl App {
             }
         }
     }
+
+    // ---- Drag-to-size box -------------------------------------------------
+
+    fn begin_shape_drag(&mut self, origin: Vec3, dir: Vec3) {
+        // Anchor on the y=0 ground plane when the ray reaches it, else at range.
+        let start = if dir.y < -1e-6 {
+            let t = -origin.y / dir.y;
+            if (0.0..=1000.0).contains(&t) {
+                origin + dir * t
+            } else {
+                origin + dir * 8.0
+            }
+        } else {
+            origin + dir * 8.0
+        };
+
+        let eye = self.camera.eye();
+        let fwd = (self.camera.target - eye)
+            .try_normalize(1e-9)
+            .unwrap_or(Vec3::new(0.0, 0.0, -1.0));
+        // Horizontal camera-right keeps the box upright and grounded.
+        let right = fwd
+            .cross(&Vec3::y())
+            .try_normalize(1e-9)
+            .unwrap_or(Vec3::x());
+        let up = Vec3::y();
+        // Vertical plane normal (horizontal, points toward the camera).
+        let normal = right.cross(&up).normalize();
+
+        let rot = basis_quat(right, up, normal);
+        let depth = (0.8 * self.ui.spawn_scale as f64).clamp(0.15, 4.0);
+
+        self.shape_drag = Some(ShapeDrag {
+            start,
+            current: start,
+            right,
+            up,
+            normal,
+            // Zero initial rectangle: a release without movement is a click.
+            center: start,
+            half: Vec3::new(0.0, 0.0, depth * 0.5),
+            rotation: rot,
+        });
+        self.set_status("Drag to size the box, release to create (click = default).");
+    }
+
+    fn update_shape_drag(&mut self) {
+        let Some((origin, dir)) = self.pointer_ray() else {
+            return;
+        };
+        let Some(sd) = self.shape_drag.as_mut() else {
+            return;
+        };
+        let denom = dir.dot(&sd.normal);
+        if denom.abs() < 1e-6 {
+            return;
+        }
+        let t = (sd.start - origin).dot(&sd.normal) / denom;
+        if t < 0.0 {
+            return;
+        }
+        let cur = origin + dir * t;
+        sd.current = cur;
+
+        let delta = cur - sd.start;
+        let du = delta.dot(&sd.right);
+        let dv = delta.dot(&sd.up);
+        // Clamp to a predictable, useful size range (metres).
+        let width = du.abs().clamp(0.02, 8.0);
+        let height = dv.abs().clamp(0.02, 8.0);
+        let depth = sd.half.z * 2.0;
+        sd.half = Vec3::new(width * 0.5, height * 0.5, depth * 0.5);
+        // Follow the horizontal drag sign; always grow upward from the anchor.
+        sd.center = sd.start + sd.right * (du * 0.5) + sd.up * (height * 0.5);
+    }
+
+    fn finish_shape_drag(&mut self) {
+        let Some(sd) = self.shape_drag.take() else {
+            return;
+        };
+        let width = sd.half.x * 2.0;
+        let height = sd.half.y * 2.0;
+
+        if width < 0.14 && height < 0.14 {
+            // A plain click: drop a default-sized, axis-aligned box.
+            self.spawn_click(Tool::Box, sd.start, Vec3::y(), None);
+            return;
+        }
+
+        let shape = ShapeKind::Box {
+            hx: sd.half.x,
+            hy: sd.half.y,
+            hz: sd.half.z,
+        };
+        let color =
+            phun3d_core::PALETTE[self.world.bodies.len() % phun3d_core::PALETTE.len()];
+        let id = self
+            .world
+            .spawn_ex(shape, sd.center, sd.rotation, 1000.0, true, color);
+        self.selected = Some(id);
+        self.multi.clear();
+        self.set_status(format!(
+            "Box {width:.2} × {height:.2} × {:.2} m",
+            sd.half.z * 2.0
+        ));
+    }
+}
+
+/// Build a quaternion from an orthonormal local basis (columns = x, y, z).
+fn basis_quat(right: Vec3, up: Vec3, normal: Vec3) -> Quat {
+    let m = phun3d_core::math::Matrix3::from_columns(&[right, up, normal]);
+    let rot = phun3d_core::math::Rotation3::from_matrix_unchecked(m);
+    Quat::from_rotation_matrix(&rot)
 }
 
 // ---- Pure ray geometry ----------------------------------------------------
