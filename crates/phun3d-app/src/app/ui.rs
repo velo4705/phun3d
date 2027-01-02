@@ -212,6 +212,7 @@ impl App {
                                         );
                                         if resp.clicked() {
                                             self.ui.tool = *tool;
+                                            self.shape_drag = None;
                                         }
                                     }
                                 });
@@ -315,7 +316,7 @@ impl App {
             }
             Tool::Box => {
                 ui.add(egui::Slider::new(&mut self.ui.spawn_scale, 0.2..=5.0).text("depth"));
-                ui.label(hint("Click for a default box, or drag in the world to draw its width × height."));
+                ui.label(hint("1) Drag to size the rectangle (length × height), release. 2) Move to point the depth, then click to finish."));
             }
             Tool::Sphere | Tool::Cylinder | Tool::Plane => {
                 ui.add(egui::Slider::new(&mut self.ui.spawn_scale, 0.2..=5.0).text("size"));
@@ -409,7 +410,7 @@ impl App {
         visible_h / viewport_height_px.max(1.0) as f64
     }
 
-    /// Width / height readouts that follow the box being drag-sized.
+    /// Live length / height / depth readouts for the two-click Box tool.
     fn shape_drag_labels(&self, ctx: &egui::Context) {
         let Some(sd) = &self.shape_drag else {
             return;
@@ -432,15 +433,20 @@ impl App {
             ))
         };
 
-        let width = sd.half.x * 2.0;
-        let height = sd.half.y * 2.0;
-        // Bottom edge midpoint (width) and right edge midpoint (height).
-        let width_anchor = sd.center - sd.up * sd.half.y;
-        let height_anchor = sd.center + sd.right * sd.half.x;
-
         let painter = ctx.debug_painter();
-        world_label(&painter, project(width_anchor), &format!("{width:.2} m"));
-        world_label(&painter, project(height_anchor), &format!("{height:.2} m"));
+        let hx = sd.length * 0.5;
+        let hy = sd.height * 0.5;
+
+        // Length label on the bottom edge, height label on the right edge.
+        let len_anchor = sd.rect_center - sd.up * hy;
+        let h_anchor = sd.rect_center + sd.right * hx;
+        world_label(&painter, project(len_anchor), &format_len(sd.length));
+        world_label(&painter, project(h_anchor), &format_len(sd.height));
+
+        if sd.phase == super::interaction::BoxPhase::Depth && sd.depth_signed.abs() > 0.04 {
+            let front = sd.rect_center + sd.normal * sd.depth_signed;
+            world_label(&painter, project(front), &format_len(sd.depth_signed.abs()));
+        }
     }
 
     // ------------------------------------------------------------------
@@ -1033,6 +1039,22 @@ const C_WHITE: Color32 = Color32::from_rgb(238, 240, 248);
 
 fn hint(text: &str) -> egui::RichText {
     egui::RichText::new(text).size(11.5).color(icons::ICON_DIM)
+}
+
+/// Adaptive length readout: mm / cm below a metre, m above (like Algodoo).
+fn format_len(metres: f64) -> String {
+    let a = metres.abs();
+    if a < 0.01 {
+        format!("{:.0} mm", metres * 1000.0)
+    } else if a < 1.0 {
+        format!("{:.0} cm", metres * 100.0)
+    } else if a < 100.0 {
+        format!("{:.2} m", metres)
+    } else if a < 1000.0 {
+        format!("{:.1} m", metres)
+    } else {
+        format!("{:.2} km", metres / 1000.0)
+    }
 }
 
 /// Draw a centred, dark-backed world-space label at an optional screen point.

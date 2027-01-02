@@ -3,7 +3,7 @@
 use phun3d_core::math::Vec3;
 use phun3d_render::LineBatch;
 
-use super::interaction::{gizmo_axes, GIZMO_LEN, GIZMO_RING};
+use super::interaction::{gizmo_axes, BoxPhase, GIZMO_LEN, GIZMO_RING};
 use super::{App, Tool};
 
 const C_VEL: [f32; 4] = [0.30, 1.00, 0.45, 1.0];
@@ -119,24 +119,43 @@ impl App {
             }
         }
 
-        // ---- Drag-to-size box preview ------------------------------------
+        // ---- Two-click Box tool preview (S1 rectangle / S2 extrusion) ------
         if let Some(sd) = &self.shape_drag {
-            let mut corners = [Vec3::new(0.0, 0.0, 0.0); 8];
-            for (i, c) in corners.iter_mut().enumerate() {
-                let sx = if i & 1 == 0 { -1.0 } else { 1.0 };
-                let sy = if i & 2 == 0 { -1.0 } else { 1.0 };
-                let sz = if i & 4 == 0 { -1.0 } else { 1.0 };
-                *c = sd.center
-                    + sd.right * (sx * sd.half.x)
-                    + sd.up * (sy * sd.half.y)
-                    + sd.normal * (sz * sd.half.z);
-            }
             let preview = [0.55_f32, 1.0, 0.45, 0.95];
-            for i in 0..8 {
-                for axis in 0..3 {
-                    let j = i ^ (1 << axis);
-                    if j > i {
-                        lines.segment(corners[i], corners[j], preview);
+            let hx = sd.length * 0.5;
+            let hy = sd.height * 0.5;
+
+            if sd.phase == BoxPhase::Rect {
+                let c = sd.rect_center;
+                let corners = [
+                    c - sd.right * hx - sd.up * hy,
+                    c + sd.right * hx - sd.up * hy,
+                    c + sd.right * hx + sd.up * hy,
+                    c - sd.right * hx + sd.up * hy,
+                ];
+                for i in 0..4 {
+                    lines.segment(corners[i], corners[(i + 1) % 4], preview);
+                }
+            } else {
+                let depth = sd.depth_signed;
+                let center = sd.rect_center + sd.normal * (depth * 0.5);
+                let hz = depth.abs() * 0.5;
+                let mut corners = [Vec3::new(0.0, 0.0, 0.0); 8];
+                for (i, c) in corners.iter_mut().enumerate() {
+                    let sx = if i & 1 == 0 { -1.0 } else { 1.0 };
+                    let sy = if i & 2 == 0 { -1.0 } else { 1.0 };
+                    let sz = if i & 4 == 0 { -1.0 } else { 1.0 };
+                    *c = center
+                        + sd.right * (sx * hx)
+                        + sd.up * (sy * hy)
+                        + sd.normal * (sz * hz);
+                }
+                for i in 0..8 {
+                    for axis in 0..3 {
+                        let j = i ^ (1 << axis);
+                        if j > i {
+                            lines.segment(corners[i], corners[j], preview);
+                        }
                     }
                 }
             }

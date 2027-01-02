@@ -94,26 +94,28 @@ fn click_spawns_a_box_on_the_ground() {
 
     let before = app.world.bodies.len();
     aim(&mut app, Vec3::new(0.0, 0.0, 0.0));
+    // First click accepts a default rectangle…
     app.on_mouse_press(MouseButton::Left);
-    // A press without a drag is a click: release spawns the default box.
     app.on_mouse_release(MouseButton::Left);
+    // …second click confirms the depth and spawns the box.
+    app.on_mouse_press(MouseButton::Left);
 
     assert_eq!(app.world.bodies.len(), before + 1);
     assert!(app.selected.is_some());
 }
 
 #[test]
-fn box_drag_creates_resized_box() {
+fn box_two_click_drag_then_depth_creates_box() {
+    use super::interaction::BoxPhase;
     let mut app = test_app();
     app.ui.tool = Tool::Box;
     let before = app.world.bodies.len();
 
-    // Press at the ground origin.
+    // --- S1: press and drag out the length × height rectangle ---
     aim(&mut app, Vec3::new(0.0, 0.0, 0.0));
     app.on_mouse_press(MouseButton::Left);
-    assert!(app.shape_drag.is_some(), "box drag should start");
+    assert!(app.shape_drag.is_some(), "box stage should start");
 
-    // Drag to a point on the camera-facing drag plane.
     let target = {
         let sd = app.shape_drag.as_ref().unwrap();
         sd.start + sd.right * 2.0 + sd.up * 1.4
@@ -122,32 +124,60 @@ fn box_drag_creates_resized_box() {
     app.on_cursor_moved();
     {
         let sd = app.shape_drag.as_ref().unwrap();
-        assert!(sd.half.x > 0.8, "width half should grow: {}", sd.half.x);
-        assert!(sd.half.y > 0.5, "height half should grow: {}", sd.half.y);
+        assert!(sd.length > 1.5, "length should grow: {}", sd.length);
+        assert!(sd.height > 1.0, "height should grow: {}", sd.height);
     }
 
+    // Release accepts the rectangle and moves to S2 (no body yet).
     app.on_mouse_release(MouseButton::Left);
-    assert!(app.shape_drag.is_none());
+    {
+        let sd = app.shape_drag.as_ref().expect("S2 state persists");
+        assert_eq!(sd.phase, BoxPhase::Depth);
+    }
+    assert_eq!(app.world.bodies.len(), before);
+
+    // --- S2: move to point the depth, then the second click confirms ---
+    let depth_target = {
+        let sd = app.shape_drag.as_ref().unwrap();
+        sd.rect_center + sd.normal * 1.2
+    };
+    aim(&mut app, depth_target);
+    app.on_cursor_moved();
+    assert!(
+        app.shape_drag.as_ref().unwrap().depth_signed.abs() > 0.5,
+        "depth should update"
+    );
+
+    app.on_mouse_press(MouseButton::Left);
+    assert!(app.shape_drag.is_none(), "second click finishes the box");
     assert_eq!(app.world.bodies.len(), before + 1);
 
     let new_body = app.world.bodies.last().unwrap();
     match &new_body.shape {
-        ShapeKind::Box { hx, hy, .. } => {
-            assert!(*hx > 0.8 && *hy > 0.5, "box sized from drag: {hx} {hy}");
+        ShapeKind::Box { hx, hy, hz } => {
+            assert!(*hx > 0.8 && *hy > 0.5, "rectangle dims: {hx} {hy}");
+            assert!(*hz > 0.3, "extruded depth: {hz}");
         }
         other => panic!("expected box, got {other:?}"),
     }
 }
 
 #[test]
-fn box_click_without_drag_spawns_default() {
+fn box_two_clicks_without_drag_use_defaults() {
     let mut app = test_app();
     app.ui.tool = Tool::Box;
     let before = app.world.bodies.len();
     aim(&mut app, Vec3::new(0.0, 0.0, 0.0));
+
+    // First click (press + immediate release) accepts a default rectangle.
     app.on_mouse_press(MouseButton::Left);
-    // Release immediately at the same point.
     app.on_mouse_release(MouseButton::Left);
+    assert!(app.shape_drag.is_some(), "enters S2");
+    assert_eq!(app.world.bodies.len(), before);
+
+    // Second click confirms with the default depth.
+    app.on_mouse_press(MouseButton::Left);
+    assert!(app.shape_drag.is_none());
     assert_eq!(app.world.bodies.len(), before + 1);
 }
 

@@ -507,6 +507,7 @@ impl App {
                 }
                 if let Some(tool) = tool_for_key(k) {
                     self.ui.tool = tool;
+                    self.shape_drag = None;
                 }
                 if k == "Enter" && !self.sketch.is_empty() {
                     self.finish_polygon_sketch();
