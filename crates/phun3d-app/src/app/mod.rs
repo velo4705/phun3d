@@ -519,6 +519,13 @@ impl App {
             Key::Named(NamedKey::Enter) => {
                 if !self.sketch.is_empty() {
                     self.finish_polygon_sketch();
+                } else if self.ui.tool == Tool::Box
+                    && self
+                        .shape_drag
+                        .as_ref()
+                        .is_some_and(|s| s.phase == crate::app::interaction::BoxPhase::Depth)
+                {
+                    self.confirm_depth();
                 }
             }
             Key::Named(NamedKey::Escape) => self.cancel_interaction(),

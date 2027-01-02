@@ -624,7 +624,7 @@ impl App {
     }
 
     /// Second click (S2): confirm and spawn the full 3D box.
-    fn confirm_depth(&mut self) {
+    pub(super) fn confirm_depth(&mut self) {
         let Some(sd) = self.shape_drag.take() else {
             return;
         };
