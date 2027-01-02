@@ -179,6 +179,10 @@ fn select_drag_creates_and_releases_grab_tether() {
     app.on_mouse_press(MouseButton::Left);
     assert!(app.world.grab.is_some(), "pressing a body starts a grab");
     assert_eq!(app.world.grab.as_ref().unwrap().body, id);
+    assert!(
+        !app.ui.show_inspector,
+        "selection must not automatically pop open the Inspector"
+    );
 
     // Drag the tether target sideways.
     aim(&mut app, Vec3::new(1.6, 1.0, 0.0));
