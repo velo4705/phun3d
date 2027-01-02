@@ -315,7 +315,11 @@ impl App {
                 ui.label(egui::RichText::new(hint).size(11.5).color(icons::ICON_DIM));
             }
             Tool::Box => {
-                ui.add(egui::Slider::new(&mut self.ui.box_depth, 0.1..=6.0).text("depth (m)"));
+                ui.add(
+                    egui::Slider::new(&mut self.ui.box_depth, 0.05..=1000.0)
+                        .logarithmic(true)
+                        .text("depth (m)"),
+                );
                 ui.label(hint("Click a first corner, move (no hold), click the opposite corner for length × height. Then move and click for depth."));
             }
             Tool::Sphere | Tool::Cylinder | Tool::Plane => {

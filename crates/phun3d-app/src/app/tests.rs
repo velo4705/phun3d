@@ -119,14 +119,17 @@ fn box_three_clicks_corners_then_depth_creates_box() {
     }
     assert_eq!(app.world.bodies.len(), before);
 
-    // Move to point the depth.
+    // Move to point the depth along the ground-plane depth axis.
     let depth_target = {
         let sd = app.shape_drag.as_ref().unwrap();
-        sd.rect_center + sd.normal * 1.2
+        sd.start + sd.normal * 1.2
     };
     aim(&mut app, depth_target);
     app.on_cursor_moved();
-    assert!(app.shape_drag.as_ref().unwrap().depth_signed.abs() > 0.5);
+    assert!(
+        app.shape_drag.as_ref().unwrap().depth_signed.abs() > 0.5,
+        "depth should update via ground projection"
+    );
 
     // --- Click 3: confirm the 3D box ---
     app.on_mouse_press(MouseButton::Left);

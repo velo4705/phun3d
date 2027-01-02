@@ -79,6 +79,9 @@ pub struct GizmoDrag {
 
 pub const GIZMO_LEN: f64 = 1.35;
 pub const GIZMO_RING: f64 = 1.05;
+/// Hard sanity bound for interactively drawn box dimensions (metres).
+/// Deliberately very large: the sandbox must not cap users at a few metres.
+const MAX_BOX_DIM: f64 = 1.0e4;
 
 pub fn gizmo_axes() -> [(Vec3, [f32; 3]); 3] {
     [
@@ -558,11 +561,20 @@ impl App {
                 let Some(sd) = self.shape_drag.as_mut() else {
                     return;
                 };
-                // "Point in any direction": closest point on the depth axis
-                // (plane normal through the rectangle centre) is stable.
-                let (_, axis_s) =
-                    ray_axis_closest(origin, dir, sd.rect_center, sd.normal);
-                sd.depth_signed = axis_s.clamp(-4.0, 4.0);
+                // Measure depth on the ground plane along the (horizontal)
+                // box normal. Projecting onto y=0 is stable even though the
+                // depth axis points roughly toward the camera, where a raw
+                // ray/axis closest-point solve becomes ill-conditioned.
+                if dir.y < -1e-6 {
+                    let t = -origin.y / dir.y;
+                    if t >= 0.0 {
+                        let ground = origin + dir * t;
+                        let d = (ground - sd.start).dot(&sd.normal);
+                        if d.is_finite() {
+                            sd.depth_signed = d.clamp(-MAX_BOX_DIM, MAX_BOX_DIM);
+                        }
+                    }
+                }
             }
             None => {}
         }
@@ -588,8 +600,8 @@ impl App {
         let delta = cur - sd.start;
         let du = delta.dot(&sd.right);
         let dv = delta.dot(&sd.up);
-        let length = du.abs().clamp(0.0, 6.0);
-        let height = dv.abs().clamp(0.0, 6.0);
+        let length = du.abs().min(MAX_BOX_DIM);
+        let height = dv.abs().min(MAX_BOX_DIM);
         sd.length = length;
         sd.height = height;
         // Grow horizontally with the cursor sign, upward from the anchor.
@@ -612,7 +624,9 @@ impl App {
             sd.rect_center = sd.start + sd.right * 0.5 + sd.up * 0.5;
         }
         sd.phase = BoxPhase::Depth;
-        sd.depth_signed = 0.0;
+        // Start from the slider depth so S2 previews a real 3D box even
+        // before the mouse moves to fine-tune the extrusion.
+        sd.depth_signed = self.ui.box_depth as f64;
         self.set_status("Rectangle set — move to point depth, then click to finish.");
     }
 
@@ -621,12 +635,12 @@ impl App {
         let Some(sd) = self.shape_drag.take() else {
             return;
         };
-        let depth = if sd.depth_signed.abs() < 0.05 {
+        let depth = if sd.depth_signed.abs() < 0.02 {
             self.ui.box_depth as f64
         } else {
             sd.depth_signed
         }
-        .clamp(0.05, 6.0);
+        .clamp(-MAX_BOX_DIM, MAX_BOX_DIM);
 
         let center = sd.rect_center + sd.normal * (depth * 0.5);
         let shape = ShapeKind::Box {
